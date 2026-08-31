@@ -22,12 +22,20 @@ try:
     # Optional external line-patching function
     from miniterm_patch import patch_line
 except ImportError:
-    def patch_line(line: str):
-        return line
+    patch_line = None
+
+# Kept to be able to fall back to the unmodified behavior
+_orig_reader = miniterm.Miniterm.reader
 
 def reader(self):
     line_buffer = ""
     try:
+        if not patch_line:
+            # No line patching wanted, use the original reader. It shows all
+            # received characters immediately, also such not ending a line,
+            # and it honors the raw and filter options
+            _orig_reader(self)
+            return
         while self.alive:
             data = self.serial.read(self.serial.in_waiting or 1)
             if not data:
@@ -43,7 +51,9 @@ def reader(self):
                 line = patch_line(line)
                 self.console.write(line + "\n")
 
-    except serial.SerialException:
+    except OSError:
+        # Also catches serial.SerialException and the PermissionError which
+        # the original error handling may cause when TIOCSTI is disabled
         # Exit immediately without a traceback
         self.console.write("\033[1;31m* Serial error. Exit\033[0m\n")
         self.console.cleanup()
