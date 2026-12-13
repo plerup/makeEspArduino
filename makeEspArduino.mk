@@ -57,7 +57,9 @@ PYTHON ?= python3
 
 # Serial flashing parameters
 # If no port is specified, use the first USB serial device reported by pyserial.
-UPLOAD_PORT ?= $(shell $(PYTHON) -c 'import serial.tools.list_ports as p; print(next((x.device for x in p.comports() if x.vid is not None), ""))' 2>/dev/null)
+# The search is only done when the port is actually needed, and then only once.
+FIND_UPLOAD_PORT = $(shell $(PYTHON) -c 'import serial.tools.list_ports as p; print(next((x.device for x in p.comports() if x.vid is not None), ""))' 2>/dev/null)
+UPLOAD_PORT ?= $(eval UPLOAD_PORT := $(FIND_UPLOAD_PORT))$(UPLOAD_PORT)
 
 # Monitor definitions
 MONITOR_SPEED ?= 115200
@@ -81,8 +83,8 @@ endif
 # HTTP update parameters
 HTTP_ADDR ?=
 HTTP_URI ?= /update
-HTTP_PWD ?= user
-HTTP_USR ?= password
+HTTP_USR ?= user
+HTTP_PWD ?= password
 HTTP_OPT ?= --progress-bar -o /dev/null
 
 # Build output directory
@@ -160,7 +162,7 @@ ifeq ($(ARDUINO_INSTALL),)
 endif
 
 # Validate the selected board
-BOARD_OP = perl $(__TOOLS_DIR)/board_op.pl $(ESP_ROOT)/boards.txt "$(CPU)"
+BOARD_OP = perl $(__TOOLS_DIR)/board_op.pl $(ESP_ROOT)/boards.txt
 ifeq ($(shell $(BOARD_OP) $(BOARD) check),)
   $(error Invalid board: $(BOARD))
 endif
@@ -228,7 +230,7 @@ SRC_LIST = $(BUILD_DIR)/src_list.mk
 FIND_SRC_CMD = $(__TOOLS_DIR)/find_src.pl
 $(SRC_LIST): $(MAKEFILE_LIST) $(FIND_SRC_CMD) | $(BUILD_DIR)
 	$(if $(BUILDING),echo "- Finding all involved files for the build ...",)
-	perl $(FIND_SRC_CMD) "$(EXCLUDE_DIRS)" "$(EXCLUDE_INC)" $(SKETCH) "$(realpath $(CUSTOM_LIBS))" "$(_LIBS)" $(ESP_LIBS) $(ARDUINO_LIBS) >$(SRC_LIST)
+	CORE_INC_DIRS='$(CORE_DIR)' perl $(FIND_SRC_CMD) "$(EXCLUDE_DIRS)" "$(EXCLUDE_INC)" $(SKETCH) "$(realpath $(CUSTOM_LIBS))" "$(_LIBS)" $(ESP_LIBS) $(ARDUINO_LIBS) >$(SRC_LIST)
 
 ifneq ($(MAKECMDGOALS),clean)
 -include $(SRC_LIST)
@@ -410,7 +412,7 @@ endif
 	@perl -e 'print "Build complete. Elapsed time: ", time()-$(START_TIME),  " seconds\n\n"'
 
 # Flashing operations
-CHECK_PORT := $(if $(UPLOAD_PORT),\
+CHECK_PORT = $(if $(UPLOAD_PORT),\
                    @echo === Using upload port: $(UPLOAD_PORT) @ $(UPLOAD_SPEED),\
                    @echo "*** Upload port not found or defined" && exit 1)
 upload flash: all
@@ -459,9 +461,7 @@ run: flash
 	$(MONITOR_COM)
 
 monitor:
-ifeq ($(MONITOR_PORT),)
-	@echo "*** Monitor port not found or defined" && exit 1
-endif
+	$(if $(MONITOR_PORT),,@echo "*** Monitor port not found or defined" && exit 1)
 	$(MONITOR_COM)
 
 FLASH_FILE ?= $(BUILD_DIR)/esp_flash.bin
@@ -581,19 +581,23 @@ install:
 tools_dir:
 	@echo $(__TOOLS_DIR)
 
+# Toolchain binaries are located beside the C compiler resolved from the
+# platform properties. This works for both git checkouts and package installs.
+TOOL_PREFIX = $(patsubst %gcc,%,$(CC_FILE))
+
 # Show RAM usage per variable
 ram_usage: $(MAIN_EXE)
-	$(shell find $(TOOLS_ROOT) | grep 'gcc-nm') -Clrtd --size-sort $(BUILD_DIR)/$(MAIN_NAME).elf | grep -i ' [b] '
+	"$(TOOL_PREFIX)gcc-nm" -Clrtd --size-sort $(BUILD_DIR)/$(MAIN_NAME).elf | grep -i ' [b] '
 
 # Show RAM and flash usage per object file used in the build
 OBJ_INFO_FORM ?= 0
 OBJ_INFO_SORT ?= 1
 obj_info: $(MAIN_EXE)
-	perl $(__TOOLS_DIR)/obj_info.pl "$(shell find $(TOOLS_ROOT) | grep 'elf-size$$')" "$(OBJ_INFO_FORM)" "$(OBJ_INFO_SORT)" $(BUILD_DIR)/*.o
+	perl $(__TOOLS_DIR)/obj_info.pl "$(TOOL_PREFIX)size" "$(OBJ_INFO_FORM)" "$(OBJ_INFO_SORT)" $(BUILD_DIR)/*.o
 
 # Analyze a crash log
 crash: $(MAIN_EXE)
-	perl $(__TOOLS_DIR)/crash_tool.pl $(ESP_ROOT) $(BUILD_DIR)/$(MAIN_NAME).elf
+	perl $(__TOOLS_DIR)/crash_tool.pl "$(TOOL_PREFIX)addr2line" $(BUILD_DIR)/$(MAIN_NAME).elf
 
 # Run the compiler preprocessor to get the fully expanded source for a file
 preproc:

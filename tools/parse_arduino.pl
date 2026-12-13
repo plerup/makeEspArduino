@@ -112,11 +112,8 @@ unless ($cli_properties) {
   my %menu_selected;
 
   # Determine the first declared option of every menu, preserving file order.
-  foreach my $key (keys %raw_vars) {
-    # %raw_vars does not preserve insertion order, so defaults are collected
-    # below from the original files in a second lightweight pass.
-  }
-
+  # %raw_vars does not preserve insertion order, so the defaults are collected
+  # from the original files in a second lightweight pass.
   foreach my $fn (@ARGV) {
     open(my $f, '<', $fn) || die "Failed to open: $fn\n";
     while (<$f>) {
@@ -212,6 +209,12 @@ if ($cli_properties) {
   }
 }
 
+# Make the display names of the board menu options available for the
+# information printed after a build, e.g. menu.eesz.4M2M
+foreach my $key (keys %raw_vars) {
+  $vars{"menu.$1"} ||= $raw_vars{$key} if $key =~ /^\Q$board\E\.menu\.([^.]+\.[^.]+)$/;
+}
+
 die "* Unknown board $board\n" unless $board_defined;
 
 # Disable the new options handling as makeEspArduino already has this functionality
@@ -251,9 +254,15 @@ $vars{'compiler.cpreprocessor.flags'} .= " \$(C_PRE_PROC_FLAGS)";
 $vars{'build.extra_flags'} .= " \$(BUILD_EXTRA_FLAGS)";
 # Expand all variables
 foreach my $key (sort keys %vars) {
-  while ($vars{$key} =~/\{/) {
-    $vars{$key} =~ s/\{([\w\-\.]+)\}/$vars{$1}/;
+  # Repeat as long as a property reference is actually replaced. A value may
+  # also contain literal braces, e.g. Tcl syntax in debug configurations, and
+  # those must be left as they are.
+  my $count = 0;
+  while ($vars{$key} =~ s/\{([\w\-\.]+)\}/$vars{$1}/) {
     $vars{$key} =~ s/""//;
+    # A property referring to itself grows for every replacement
+    die "* Recursive property definition: $key\n"
+      if ++$count > 1000 || length($vars{$key}) > 1000000;
   }
   # Some additional replacements
   $vars{$key} =~ s/ -o\s+$//;
@@ -296,6 +305,8 @@ if ($ENV{'ARDUINO_CLI_PROPERTIES'}) {
     print "MK_FS_PATH = $fs_path/$fs_cmd\n";
   }
 }
+# Full path of the C compiler, used for locating the other toolchain binaries
+print "CC_FILE = $vars{'compiler.path'}$vars{'compiler.c.cmd'}\n";
 print "# Commands\n";
 print "C_COM=\$(C_COM_PREFIX) $vars{'recipe.c.o.pattern'}\n";
 print "CPP_COM=\$(CPP_COM_PREFIX) $vars{'recipe.cpp.o.pattern'}\n";

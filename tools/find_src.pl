@@ -25,6 +25,8 @@ my %src_dirs;
 my %checked_files;
 my $exclude_match;
 my $exclude_inc_match;
+# Core directories, searched by the compiler before all library directories
+my @core_dirs = grep { -d $_ } split(" ", $ENV{'CORE_INC_DIRS'});
 
 sub uniq {
   my %seen;
@@ -43,6 +45,11 @@ sub find_inc {
     my $match = $1;
     next if $checked_files{$match};
     $checked_files{$match}++;
+    # Headers provided by the core are found there by the compiler.
+    # Don't let a file with the same name in some unrelated library directory
+    # pull in that directory and all its source files. A header located beside
+    # the including file still takes precedence, just like in the compiler.
+    next if !-f dirname($file_name) . "/$match" && grep { -f "$_/$match" } @core_dirs;
     for (my $i = 0; $i < @search_dirs; $i++) {
       my $inc_file = Cwd::abs_path("$search_dirs[$i]/$match");
       next unless -f $inc_file;

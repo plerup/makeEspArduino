@@ -26,7 +26,7 @@ while (my $obj_file = shift) {
   next unless $obj_file =~ /.+\/([\w\.]+)\.o$/;
   my $name = $1;
   for (my $i = 0; $i < 5; $i++) { $info{$name}[$i] = 0; }
-  foreach (split("\n", `$elf_size -A $obj_file`)) {
+  foreach (split("\n", `"$elf_size" -A "$obj_file"`)) {
     $info{$name}[0] += $1 if /(?:\.irom0\.text|\.text|\.text1|\.data|\.rodata)\S*\s+([0-9]+).*/;
     $info{$name}[2] += $1 if /^.data\S*\s+([0-9]+).*/;
     $info{$name}[3] += $1 if /^.rodata\S*\s+([0-9]+).*/;

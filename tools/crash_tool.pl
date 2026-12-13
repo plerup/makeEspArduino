@@ -17,17 +17,13 @@
 #====================================================================================
 
 use strict;
-use File::Find;
 use Term::ANSIColor qw(:constants);
 local $Term::ANSIColor::AUTORESET = 1;
 
 my $max_width = `tput cols`;
 
-my ($esp_root, $elf_file_name) = @ARGV;
-
-my $addr2line;
-finddepth(sub { $addr2line = $File::Find::name if (/addr2line$/); }, $esp_root);
-die("Failed to locate addr2line\n") unless $addr2line;
+my ($addr2line, $elf_file_name) = @ARGV;
+die("Failed to locate addr2line: $addr2line\n") unless -x $addr2line;
 
 my @exceptions = (
 "Illegal instruction",
@@ -77,7 +73,7 @@ while (<STDIN>) {
 print "\n";
 print BOLD RED "$reason\n\n";
 print BOLD GREEN "=== Stack trace ===\n\n";
-my $com = "$addr2line -aipfC -e $elf_file_name " . join(" ", @addr);
+my $com = "\"$addr2line\" -aipfC -e $elf_file_name " . join(" ", @addr);
 foreach (split(/\n/, `$com`)) {
   next unless /\S+:\s+(.+) at (\S+)/;
   print BOLD BLUE $1, "\n";
