@@ -584,8 +584,17 @@ repository.
 
 The serial port is controlled by `UPLOAD_PORT`. If it is not specified,
 makeEspArduino uses pyserial to select the first detected USB serial port.
-Set `UPLOAD_PORT` explicitly when several USB serial devices are connected
-or when a non-USB serial port should be used.
+
+When several USB serial devices are connected, the flash operations use
+esptool to ask each one for its chip type and select the first port
+whose chip matches the selected board. Please note that this resets the
+probed boards and adds a few seconds per port. It can be disabled with
+`PROBE_PORT=0`, in which case the first port is used. The **monitor**
+target never probes.
+
+Set `UPLOAD_PORT` explicitly to avoid the search, when several boards of
+the same chip type are connected, or when a non-USB serial port should be
+used.
 
 The upload baud rate is controlled by `UPLOAD_SPEED`. Its default is
 taken from the selected board configuration. Higher speeds such as
@@ -621,12 +630,15 @@ configuration.
 
 The **dump_fs** target reads the complete filesystem partition from the
 device and extracts its files into **FS_DUMP_DIR**, which defaults to the
-`file_system` directory in the build directory.
+`file_system` directory in the dump directory, **DUMP_DIR**. The default for
+this is `dump/<project>_<board>` below **BUILD_ROOT**. It is located outside
+the build directory and is hence not removed by **clean** or by an automatic
+rebuild.
 
 To restore such a dump, use **flash_fs** with **FS_DIR** set to the dumped
 directory, for example:
 
-    espmake flash_fs FS_DIR=/tmp/mkESP/my_project_board/file_system
+    espmake flash_fs FS_DIR=/tmp/mkESP/dump/my_project_board/file_system
 
 For ESP32 these operations use the filesystem partition resolved from the
 selected partition table. For ESP8266 they use the filesystem start and size
@@ -649,8 +661,8 @@ a raw binary file. This can be convenient for saving a specific state or
 software for which no source code is available.
 
 The rules are named **dump_flash** and **restore_flash**. The binary file is
-controlled by **FLASH_FILE**, which defaults to `esp_flash.bin` in the build
-directory. **DUMP_ADDR** specifies the flash start address for both operations.
+controlled by **FLASH_FILE**, which defaults to `esp_flash.bin` in the dump
+directory, **DUMP_DIR**. **DUMP_ADDR** specifies the flash start address for both operations.
 **DUMP_SIZE** specifies how much data **dump_flash** reads.
 
 For ESP32, `DUMP_SIZE` defaults to `ALL`, allowing esptool to determine the

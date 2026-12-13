@@ -57,8 +57,14 @@ PYTHON ?= python3
 
 # Serial flashing parameters
 # If no port is specified, use the first USB serial device reported by pyserial.
+# When several devices are found, and the port is to be used for flash
+# operations, esptool is used for finding the first one which has the chip
+# type of the selected board. This resets the probed boards and can be
+# disabled with PROBE_PORT=0.
 # The search is only done when the port is actually needed, and then only once.
-FIND_UPLOAD_PORT = $(shell $(PYTHON) -c 'import serial.tools.list_ports as p; print(next((x.device for x in p.comports() if x.vid is not None), ""))' 2>/dev/null)
+PROBE_PORT_GOALS = upload flash upload_fs flash_fs run dump_flash dump_fs restore_flash erase_flash
+PROBE_PORT ?= $(if $(filter $(PROBE_PORT_GOALS),$(GOALS)),1,0)
+FIND_UPLOAD_PORT = $(shell $(PYTHON) $(__TOOLS_DIR)/find_port.py $(if $(filter 1,$(PROBE_PORT)),--probe $(MCU) $(ESPTOOL_READ_MAC) $(ESPTOOL_BASE)))
 UPLOAD_PORT ?= $(eval UPLOAD_PORT := $(FIND_UPLOAD_PORT))$(UPLOAD_PORT)
 
 # Monitor definitions
@@ -97,7 +103,12 @@ FS_TYPE_LC := $(call lc,$(FS_TYPE))
 FS_TYPE_UC := $(call uc,$(FS_TYPE))
 MK_FS_MATCH = mk$(FS_TYPE_LC)
 FS_DIR ?= $(dir $(SKETCH))data
-FS_DUMP_DIR ?= $(BUILD_DIR)/file_system
+
+# Directory for data read from the device. Located outside the build
+# directory so that it is not affected by clean or automatic rebuilds
+DUMP_DIR ?= $(BUILD_ROOT)/dump/$(MAIN_NAME)_$(BOARD)
+FS_DUMP_DIR ?= $(DUMP_DIR)/file_system
+FS_DUMP_IMAGE ?= $(DUMP_DIR)/FS.bin
 
 # Make the selected filesystem available to project code
 BUILD_EXTRA_FLAGS += -DFS_$(FS_TYPE_UC)=1 -DFS_TYPE=\"$(FS_TYPE_LC)\"
@@ -173,10 +184,11 @@ ESPTOOL ?= $(ESPTOOL_FILE)
 ifeq ($(IS_ESP32),)
   # ESP8266 tools.esptool.cmd is the bundled Python interpreter. Use a small
   # wrapper to load the esptool and pyserial packages installed beside upload.py.
-  ESPTOOL_COM ?= $(ESPTOOL) -I $(__TOOLS_DIR)/esptool_wrap.py $(ESP_ROOT)/tools --baud=$(UPLOAD_SPEED) --port $(UPLOAD_PORT) --chip $(MCU)
+  ESPTOOL_BASE ?= $(ESPTOOL) -I $(__TOOLS_DIR)/esptool_wrap.py $(ESP_ROOT)/tools
 else
-  ESPTOOL_COM ?= $(ESPTOOL) --baud=$(UPLOAD_SPEED) --port $(UPLOAD_PORT) --chip $(MCU)
+  ESPTOOL_BASE ?= $(ESPTOOL)
 endif
+ESPTOOL_COM ?= $(ESPTOOL_BASE) --baud=$(UPLOAD_SPEED) --port $(UPLOAD_PORT) --chip $(MCU)
 
 # Detect whether the specified goal involves building
 GOALS := $(if $(MAKECMDGOALS),$(MAKECMDGOALS),all)
@@ -263,8 +275,8 @@ ifeq ($(IGNORE_STATE),)
   STATE_LOG := $(BUILD_DIR)/state.txt
   STATE_INF := $(strip $(foreach par,$(CMD_LINE),$(if $(findstring =,$(par)),$(par),))) \
                $(SRC_GIT_VERSION) $(ESP_ARDUINO_VERSION)
-  # Ignore port and speed changes
-  STATE_INF := $(patsubst UPLOAD_%,,$(STATE_INF))
+  # Ignore changes of port, speed and dump parameters, they don't affect the build
+  STATE_INF := $(filter-out UPLOAD_% PROBE_PORT=% FLASH_FILE=% DUMP_% FS_DUMP_%,$(STATE_INF))
   PREV_STATE_INF := $(if $(wildcard $(STATE_LOG)),$(shell cat $(STATE_LOG)),$(STATE_INF))
   ifneq ($(PREV_STATE_INF),$(STATE_INF))
     $(info * Build state has changed, doing a full rebuild *)
@@ -464,7 +476,7 @@ monitor:
 	$(if $(MONITOR_PORT),,@echo "*** Monitor port not found or defined" && exit 1)
 	$(MONITOR_COM)
 
-FLASH_FILE ?= $(BUILD_DIR)/esp_flash.bin
+FLASH_FILE ?= $(DUMP_DIR)/esp_flash.bin
 DUMP_ADDR ?= 0
 
 # ESP8266 cores use the traditional underscore command names. Current ESP32
@@ -474,12 +486,14 @@ ifeq ($(IS_ESP32),)
   ESPTOOL_READ_FLASH = read_flash
   ESPTOOL_WRITE_FLASH = write_flash
   ESPTOOL_ERASE_FLASH = erase_flash
+  ESPTOOL_READ_MAC = read_mac
   ESPTOOL_RESET = $(UPLOAD_RESET)
 else
   DUMP_SIZE ?= ALL
   ESPTOOL_READ_FLASH = read-flash
   ESPTOOL_WRITE_FLASH = write-flash
   ESPTOOL_ERASE_FLASH = erase-flash
+  ESPTOOL_READ_MAC = read-mac
   # esptool v5 uses hyphenated reset-mode values.
   ESPTOOL_RESET = $(subst _,-,$(UPLOAD_RESET))
 endif
@@ -491,6 +505,7 @@ dump_hex = $(shell perl -e '$$v=shift; if (uc($$v) eq "ALL") { print "ALL"; } el
 dump_flash:
 	$(CHECK_PORT)
 	@echo Dumping flash memory from $(call dump_hex,$(DUMP_ADDR)), size $(call dump_hex,$(DUMP_SIZE)), to: $(FLASH_FILE)
+	mkdir -p $(dir $(FLASH_FILE))
 	$(ESPTOOL_COM) $(ESPTOOL_READ_FLASH) $(DUMP_ADDR) $(DUMP_SIZE) $(FLASH_FILE)
 
 dump_fs: prebuild
@@ -500,9 +515,9 @@ dump_fs: prebuild
 	  exit 1; \
 	fi
 	@echo Dumping filesystem from $(call dump_hex,$(FS_START)), size $(call dump_hex,$(FS_SIZE)), to: $(FS_DUMP_DIR)
-	$(ESPTOOL_COM) $(ESPTOOL_READ_FLASH) $(FS_START) $(FS_SIZE) $(FS_IMAGE)
 	rm -rf $(FS_DUMP_DIR)
-	mkdir -p $(FS_DUMP_DIR)
+	mkdir -p $(FS_DUMP_DIR) $(dir $(FS_DUMP_IMAGE))
+	$(ESPTOOL_COM) $(ESPTOOL_READ_FLASH) $(FS_START) $(FS_SIZE) $(FS_DUMP_IMAGE)
 	@echo
 	@echo == Files ==
 	$(EXTRACT_FS_COM)
@@ -684,6 +699,8 @@ endif
 	@echo "  FS_DUMP_DIR          Directory used by dump_fs"
 	@echo "                         Default: $(FS_DUMP_DIR)"
 	@echo "  UPLOAD_PORT          Serial flashing port name. Default: '$(UPLOAD_PORT)'"
+	@echo "  PROBE_PORT           Set to 0 to disable the search for a port with the"
+	@echo "                         right chip type when several ports are found"
 	@echo "  UPLOAD_SPEED         Serial flashing baud rate. Default: '$(UPLOAD_SPEED)'"
 	@echo "  MONITOR_SPEED        Baud rate for the monitor. Default: '$(MONITOR_SPEED)'"
 	@echo "  FLASH_FILE           Binary file for dump and restore flash operations"
