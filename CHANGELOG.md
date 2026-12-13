@@ -9,8 +9,9 @@ history is available in the git log.
   The object files of the core are stored in the directory `core_obj` in the
   build directory
 - `info` and `help` show the version of makeEspArduino
-- Added a reference of all variables, a troubleshooting section and a test
-  status badge to the README, and corrected its heading levels
+- Added a table of contents, a reference of all variables, a troubleshooting
+  section and a test status badge to the README, and corrected its heading
+  levels
 - Added this changelog
 - The tests also build for the esp32s3 and esp32c3 boards
 - The tests are no longer run a second time when a release tag is pushed

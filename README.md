@@ -29,6 +29,37 @@ makeEspArduino supports:
 -   Visual Studio Code configuration generation
 -   crash and memory analysis tools
 
+## Contents
+
+- [Environment modes](#environment-modes)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Getting help](#getting-help)
+- [Building projects](#building-projects)
+- [Selecting the target](#selecting-the-target)
+- [Inspecting the resolved configuration](#inspecting-the-resolved-configuration)
+- [Configuration](#configuration)
+- [Variable reference](#variable-reference)
+- [Shortcut commands](#shortcut-commands)
+- [Advanced usage](#advanced-usage)
+- [Flash operations](#flash-operations)
+- [Building a filesystem](#building-a-filesystem)
+- [Specifying custom partition schemes](#specifying-custom-partition-schemes)
+- [Additional flash I/O operations](#additional-flash-io-operations)
+- [Building an object file library](#building-an-object-file-library)
+- [Monitor](#monitor)
+- [Misc build features](#misc-build-features)
+- [User defined make rules](#user-defined-make-rules)
+- [Setting used version of ESP Arduino](#setting-used-version-of-esp-arduino)
+- [Using Visual Studio Code](#using-visual-studio-code)
+- [Crash analysis](#crash-analysis)
+- [Compiler preprocessor](#compiler-preprocessor)
+- [Memory usage analysis](#memory-usage-analysis)
+- [Operating system specifics](#operating-system-specifics)
+- [Troubleshooting](#troubleshooting)
+- [Release notes](#release-notes)
+- [Testing](#testing)
+
 ## Environment modes
 
 There are two ways to provide the ESP Arduino core.
