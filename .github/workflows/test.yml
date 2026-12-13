@@ -7,6 +7,9 @@ name: Test
 
 on:
   push:
+    # Not for tags, a release tag is set on an already tested commit
+    branches:
+      - "**"
   pull_request:
   workflow_dispatch:
   schedule:
