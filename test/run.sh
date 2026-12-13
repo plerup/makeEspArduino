@@ -182,6 +182,19 @@ script_tests() {
   has       "stub is found when the core is unknown"    '^USER_SRC = .*/stubs/tests/Print\.cpp'
 
   #----------------------------------------------------------------------------
+  group "documentation"
+  local var missing=
+  for var in $(grep -oE '^ *[A-Z][A-Z0-9_]+ \?=' "$MAKEFILE" | tr -d ' ?=' | sort -u); do
+    grep -Eq "(^|[^A-Z0-9_])$var([^A-Z0-9_]|\$)" "$ROOT_DIR/README.md" || missing="$missing $var"
+  done
+  echo "Variables missing in README.md:$missing" >"$OUT"
+  if [ -z "$missing" ]; then
+    pass "all user variables are described in README.md"
+  else
+    fail "all user variables are described in README.md"
+  fi
+
+  #----------------------------------------------------------------------------
   group "find_port.py"
   run python3 - "$TOOLS" <<'PYEOF'
 import sys
@@ -273,6 +286,17 @@ build_case() {
   run "${mk[@]}" BOARD=nosuchboard
   exit_fail "invalid board is rejected"
 
+  # A project file with the same name as a core file, once for each chip type
+  local chip=esp8266
+  [[ " $* " == *" CHIP=esp32 "* ]] && chip=esp32
+  if [[ " $COLLIDE_DONE " != *" $chip "* ]]; then
+    COLLIDE_DONE="$COLLIDE_DONE $chip"
+    run make -f "$MAKEFILE" USE_CCACHE=0 BUILD_ROOT="$dir" "$@" SKETCH="$FIX/collide/collide.ino"
+    exit_ok   "project file named as a core file"
+    is_file   "the project file is compiled"       "$dir/collide_$board/WMath.cpp.o"
+    is_file   "the core file is compiled"          "$dir/collide_$board/core_obj/WMath.cpp.o"
+  fi
+
   # Must be last, removes the build directory
   run "${mk[@]}" -n BUILD_EXTRA_FLAGS=-DTEST_STATE
   has       "changed parameter gives a full rebuild" 'Build state has changed'
@@ -280,6 +304,7 @@ build_case() {
 
 build_tests() {
   local found= cores= root n
+  COLLIDE_DONE=
 
   if command -v arduino-cli >/dev/null 2>&1; then
     cores=$(arduino-cli core list 2>/dev/null)
@@ -289,6 +314,9 @@ build_tests() {
     fi
     if grep -q '^esp32:esp32 ' <<<"$cores"; then
       build_case esp32_package esp32 400d1234 CHIP=esp32
+      # Other chip variants, with another toolchain and native USB
+      build_case esp32s3_package esp32s3 42001234 CHIP=esp32 BOARD=esp32s3
+      build_case esp32c3_package esp32c3 42001234 CHIP=esp32 BOARD=esp32c3
       found=1
     fi
   fi

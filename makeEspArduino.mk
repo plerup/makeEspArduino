@@ -45,6 +45,9 @@ uc = $(shell printf '%s' '$(1)' | tr '[:lower:]' '[:upper:]')
 lc = $(shell printf '%s' '$(1)' | tr '[:upper:]' '[:lower:]')
 git_description = $(shell git -C $(1) describe --tags --always --dirty 2>/dev/null || echo Unknown)
 time_string = $(shell date +$(1))
+
+# Version of makeEspArduino itself, available when installed as a git clone
+MKESP_VERSION = $(call git_description,$(dir $(__THIS_FILE)))
 find_files = $(shell find $2 | awk '/.*\.($1)$$/')
 
 # ESP chip family
@@ -130,7 +133,7 @@ ifndef ESP_ROOT
   ARDUINO_INSTALL := 1
   ARDUINO_CLI ?= $(shell command -v arduino-cli 2>/dev/null)
   ifeq ($(ARDUINO_CLI),)
-    $(error arduino-cli is required when ESP_ROOT is not specified. Download from: https://arduino.github.io/arduino-cli/1.5/ )
+    $(error arduino-cli is required when ESP_ROOT is not specified. Download from: https://arduino.github.io/arduino-cli/ )
   endif
   ARDUINO_FQBN ?= $(CHIP):$(CHIP):$(BOARD)
   ESP_ROOT := $(shell $(ARDUINO_CLI) board details -b '$(ARDUINO_FQBN)' --show-properties=expanded 2>/dev/null | sed -n 's/^runtime.platform.path=//p' | head -1)
@@ -229,7 +232,11 @@ HTTP_TOOL ?= curl
 # Core source files
 CORE_DIR = $(ESP_ROOT)/cores/$(CHIP)
 CORE_SRC := $(call find_files,S|c|cpp,$(CORE_DIR))
-CORE_OBJ := $(patsubst %,$(BUILD_DIR)/%$(OBJ_EXT),$(notdir $(CORE_SRC)))
+# The core object files are kept in a directory of their own, with the same
+# structure as the core. A project source file can thereby have the same name
+# as a file in the core.
+CORE_OBJ_DIR = $(BUILD_DIR)/core_obj
+CORE_OBJ := $(patsubst $(CORE_DIR)/%,$(CORE_OBJ_DIR)/%$(OBJ_EXT),$(CORE_SRC))
 CORE_LIB = $(BUILD_DIR)/arduino.ar
 USER_OBJ_LIB = $(BUILD_DIR)/user_obj.ar
 
@@ -320,7 +327,7 @@ endif
 # Compilation directories and paths
 INCLUDE_DIRS += $(CORE_DIR) $(ESP_ROOT)/variants/$(INCLUDE_VARIANT) $(BUILD_DIR)
 C_INCLUDES := $(foreach dir,$(INCLUDE_DIRS) $(USER_INC_DIRS),-I$(dir))
-VPATH += $(shell find $(CORE_DIR) -type d) $(USER_DIRS)
+VPATH += $(USER_DIRS)
 
 # Automatically generated build-information source file
 # Makes the build date and Git descriptions at the time of the actual build
@@ -376,6 +383,22 @@ $(BUILD_DIR)/%.c$(OBJ_EXT): %.c $(ARDUINO_MK) | $(GEN_H_FILES)
 $(BUILD_DIR)/%.S$(OBJ_EXT): %.S $(ARDUINO_MK) | $(GEN_H_FILES)
 	@echo  $(<F)
 	$(S_COM) $(S_EXTRA) $(abspath $<) -o $@
+
+# The same rules for the files of the core
+$(CORE_OBJ_DIR)/%.cpp$(OBJ_EXT): $(CORE_DIR)/%.cpp $(ARDUINO_MK) | $(GEN_H_FILES)
+	@echo  $(<F)
+	@mkdir -p $(@D)
+	$(CPP_COM) $(CPP_EXTRA) $($(<F)_CFLAGS) $< -o $@
+
+$(CORE_OBJ_DIR)/%.c$(OBJ_EXT): $(CORE_DIR)/%.c $(ARDUINO_MK) | $(GEN_H_FILES)
+	@echo  $(<F)
+	@mkdir -p $(@D)
+	$(C_COM) $(C_EXTRA) $($(<F)_CFLAGS) $< -o $@
+
+$(CORE_OBJ_DIR)/%.S$(OBJ_EXT): $(CORE_DIR)/%.S $(ARDUINO_MK) | $(GEN_H_FILES)
+	@echo  $(<F)
+	@mkdir -p $(@D)
+	$(S_COM) $(S_EXTRA) $< -o $@
 
 $(CORE_LIB): $(CORE_OBJ)
 	@echo Creating core archive
@@ -608,7 +631,7 @@ ram_usage: $(MAIN_EXE)
 OBJ_INFO_FORM ?= 0
 OBJ_INFO_SORT ?= 1
 obj_info: $(MAIN_EXE)
-	perl $(__TOOLS_DIR)/obj_info.pl "$(TOOL_PREFIX)size" "$(OBJ_INFO_FORM)" "$(OBJ_INFO_SORT)" $(BUILD_DIR)/*.o
+	perl $(__TOOLS_DIR)/obj_info.pl "$(TOOL_PREFIX)size" "$(OBJ_INFO_FORM)" "$(OBJ_INFO_SORT)" $(BUILD_DIR)/*.o $(CORE_OBJ)
 
 # Analyze a crash log
 crash: $(MAIN_EXE)
@@ -635,6 +658,7 @@ endif
 help: $(ARDUINO_MK)
 	@echo
 	@echo "Generic makefile for building Arduino esp8266 and esp32 projects"
+	@echo "Version: $(MKESP_VERSION)"
 	@echo "This file can either be used directly or included from another makefile"
 	@echo ""
 	@echo "The following targets are available:"
@@ -724,6 +748,7 @@ endif
 # Show installation information
 info:
 	echo == Build info
+	echo "  makeEspArduino: $(MKESP_VERSION)"
 	echo "  CHIP:        $(CHIP)"
 	echo "  MCU:         $(MCU)"
 	echo "  ESP_ROOT:    $(ESP_ROOT)"
@@ -732,7 +757,7 @@ info:
 	echo "  Upload port: $(UPLOAD_PORT)"
 
 # Include all available dependencies from the previous compilation
--include $(wildcard $(BUILD_DIR)/*$(DEP_EXT))
+-include $(wildcard $(BUILD_DIR)/*$(DEP_EXT)) $(CORE_OBJ:$(OBJ_EXT)=$(DEP_EXT))
 
 DEFAULT_GOAL ?= all
 .DEFAULT_GOAL := $(DEFAULT_GOAL)
