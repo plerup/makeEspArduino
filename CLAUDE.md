@@ -1,0 +1,71 @@
+# makeEspArduino
+
+A GNU makefile (`makeEspArduino.mk`) plus Perl/Python helpers in `tools/` for building
+ESP8266 and ESP32 Arduino projects without the Arduino IDE. `README.md` is the user
+documentation.
+
+## How it works
+
+There are two environment modes, and a change must work in both:
+
+- **Package install**: `ESP_ROOT` is not set. `arduino-cli` resolves the platform path
+  and all properties. The toolchain is *not* under `$(ESP_ROOT)/tools` in this mode.
+- **Git checkout**: `ESP_ROOT` points at a clone of the core. `platform.txt` and
+  `boards.txt` are parsed directly.
+
+Two makefiles are generated into the build directory and included:
+
+- `arduino.mk` from `tools/parse_arduino.pl`: compile, link, upload and filesystem
+  commands. Change build commands there, not in the main makefile.
+- `src_list.mk` from `tools/find_src.pl`: user sources and include directories, found
+  by following `#include` lines. It is a heuristic and does not evaluate `#ifdef`.
+
+Locate toolchain binaries via `$(TOOL_PREFIX)` (derived from the resolved C compiler),
+never by searching directories.
+
+## Verifying a change
+
+Run `test/run.sh`. The same tests run in GitHub Actions (`.github/workflows/test.yml`),
+but only against the latest cores, so the old cores must be tested locally.
+
+- `test/run.sh scripts` tests the helper scripts against the fixtures in
+  `test/fixtures`. It takes a second and needs no toolchain.
+- `test/run.sh build` builds the demo sketch and runs the targets which need no board,
+  for the installed esp8266 and esp32 packages and for the git checkouts given in
+  `ESP8266_ROOT` and `ESP32_ROOT`. It takes a few minutes.
+
+Bugs typically show up for only one chip in one mode, so run the build tests for both
+chips in both modes before a change is considered done. Add a fixture test when fixing
+a bug in a helper script. When changing `parse_arduino.pl`, also compare the generated
+`arduino.mk` before and after for a real core.
+
+To build by hand: `make -f makeEspArduino.mk DEMO=1 BUILD_ROOT=<tmp dir>`, adding
+`CHIP=esp32` and/or `ESP_ROOT=<clone>`.
+
+`VERBOSE=1` shows the full commands. A hang before any output means a helper script
+called while make is parsing is stuck.
+
+## Compatibility
+
+- Keep old cores working (ESP8266 2.6.3 with esptool 2.8) as well as the latest ESP32
+  commit. New core releases regularly break the property parsing.
+- ESP8266 esptool uses underscore command names (`read_flash`), ESP32 esptool v5 uses
+  hyphens (`read-flash`). Use the `ESPTOOL_*` name variables.
+- Linux is the primary platform. `os/*.mk` holds overrides for macOS, OpenBSD and
+  Cygwin; these can usually not be tested, so say so when changing them.
+- Helpers use only core Perl modules and the Python standard library plus pyserial.
+
+## Hardware
+
+Flash targets overwrite the connected board. Unless told otherwise, back up first with
+`dump_flash` (ESP8266 needs an explicit `DUMP_SIZE` for the whole flash) and put the
+original back with `restore_flash` when done. With several boards connected, the flash
+targets probe the ports for the right chip type, which resets the probed boards.
+
+## Conventions
+
+- Every user-settable variable is documented in `README.md` and listed by the `help`
+  target. Update both when adding or changing one.
+- Variables that do not affect the build output must be excluded from the build state
+  check (`STATE_INF`), otherwise passing them triggers a full rebuild.
+- Each file carries the project header with license and copyright lines.
