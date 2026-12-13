@@ -1,5 +1,7 @@
 # makeEspArduino
 
+[![Test](https://github.com/plerup/makeEspArduino/actions/workflows/test.yml/badge.svg)](https://github.com/plerup/makeEspArduino/actions/workflows/test.yml)
+
 A Makefile-based build system for ESP8266 and ESP32 Arduino projects.
 
 makeEspArduino provides a command-line build environment for the
@@ -346,9 +348,137 @@ include $(HOME)/makeEspArduino/makeEspArduino.mk
 
 A different project configuration file can be selected with `PROJ_CONF`.
 
-A global `config.mk` can also be used. Its default location is
-operating-system dependent and can be changed with
-`MAKEESPARDUINO_CONFIGS_ROOT`.
+A global `config.mk` can also be used. It is read from the directory
+`makeEspArduino` below **CONFIG_ROOT**. The default for this is operating
+system dependent, on Linux it is `$XDG_CONFIG_HOME` or `~/.config`.
+
+## Variable reference
+
+All variables can be set on the command line, in a `config.mk` or in a
+makefile which includes makeEspArduino.mk. *Board* as default means that
+the value is taken from the definition of the selected board in the ESP
+Arduino core. More information about most of the variables is available
+in the sections further down.
+
+### Project and target
+
+| Variable | Default | Description |
+|---|---|---|
+| `SKETCH` | First sketch in the current directory | Main source file |
+| `DEMO` | | Set to 1 to build the WiFiScan example of the core |
+| `CHIP` | `esp8266` | `esp8266` or `esp32` |
+| `BOARD` | `generic` or `esp32` | Name of the target board, see `list_boards` |
+| `FLASH_DEF` | First layout of the board | ESP8266 flash layout, see `list_flash_defs` |
+| `PARTITION_SCHEME` | Board | ESP32 partition scheme |
+| `PART_FILE` | | ESP32 custom partition table file |
+| `LWIP_VARIANT` | First variant of the board | Variant of the lwip library, see `list_lwip` |
+| `F_CPU` | Board | CPU frequency |
+| `FLASH_MODE` | Board | Flash mode, e.g. `dio` |
+| `FLASH_SPEED` | Board | Flash frequency |
+| `CORE_DEBUG_LEVEL` | Board | Debug level of the core |
+| `USB_CDC` | Board | ESP32: 1 or 0 for USB CDC serial output on boot |
+| `MAIN_NAME` | Name of the sketch | Name of the build output files |
+
+### Source files and libraries
+
+| Variable | Default | Description |
+|---|---|---|
+| `LIBS` | | Additional directories and files to include in the build |
+| `CUSTOM_LIBS` | | Library directories which are searched before `LIBS` |
+| `EXPAND_LIBS` | | Set to 1 to build all source files in `LIBS` |
+| `EXCLUDE_DIRS` | | Directories to exclude from the search, separated with `\|` |
+| `EXCLUDE_INC` | | Directories to exclude from the include path, separated with `\|` |
+| `ARDUINO_LIBS` | Libraries of the sketchbook | Arduino library directories, package installation only |
+
+### Build
+
+| Variable | Default | Description |
+|---|---|---|
+| `BUILD_ROOT` | `/tmp/mkESP` | Root directory for all build output |
+| `BUILD_DIR` | `$(BUILD_ROOT)/<name>_<board>` | Directory for the intermediate build files |
+| `BUILD_EXTRA_FLAGS` | | Additional parameters for the compilation commands |
+| `C_PRE_PROC_FLAGS` | | Additional preprocessor parameters |
+| `C_EXTRA`, `CPP_EXTRA`, `S_EXTRA` | | Additional parameters for C, C++ and assembler files |
+| `LD_EXTRA` | | Additional parameters for the link command |
+| `<file name>_CFLAGS` | | Additional compile parameters for one source file |
+| `COMP_WARNINGS` | Board | Compilation warning options |
+| `BUILD_THREADS` | Number of CPU cores | Number of parallel build threads |
+| `USE_CCACHE` | 1 when ccache is installed | Set to 0 to disable the use of ccache |
+| `USE_PREBUILD` | 1 for ESP32 | Run the prebuild commands of the core |
+| `NO_USER_OBJ_LIB` | | ESP8266: set to 1 to link the user object files directly |
+| `IGNORE_STATE` | | Set to 1 to disable the automatic rebuild after changed parameters |
+| `VERBOSE` | | Set to 1 to show all executed commands |
+| `USER_RULES` | | Makefile with additional rules to include |
+| `FILES_TO_CLEAN` | | Additional files to remove by `clean` |
+| `DEFAULT_GOAL` | `all` | Target to build when none is specified |
+| `LIB_OUT_FILE` | `$(BUILD_DIR)/<name>.a` | Output file of the `lib` target |
+
+### Environment
+
+| Variable | Default | Description |
+|---|---|---|
+| `ESP_ROOT` | | Git checkout of the ESP Arduino core. When not set, the Arduino package installation is used |
+| `ARDUINO_CLI` | Found via the path | The arduino-cli command, package installation only |
+| `ARDUINO_FQBN` | `<chip>:<chip>:<board>` | Board identifier for arduino-cli, package installation only |
+| `ARDUINO_ROOT` | `~/.arduino15` | Arduino configuration directory, used for locating the sketchbook |
+| `ARDUINO_EXTRA_DESC` | | Additional Arduino description files, read before the ones of the core |
+| `CONFIG_ROOT` | `$XDG_CONFIG_HOME` or `~/.config` | Location of the global `makeEspArduino/config.mk` |
+| `PROJ_CONF` | `config.mk` in the sketch directory | Project configuration file |
+| `PYTHON` | `python3` | Python interpreter used for the helper tools |
+
+### Upload and monitor
+
+| Variable | Default | Description |
+|---|---|---|
+| `UPLOAD_PORT` | First USB serial port, see [Flash operations](#flash-operations) | Serial port for flashing |
+| `PROBE_PORT` | 1 for flash operations | Set to 0 to disable the search for a port with the right chip type |
+| `UPLOAD_SPEED` | Board | Baud rate for flashing |
+| `UPLOAD_RESET` | Board | Reset method parameters for esptool |
+| `MONITOR_PORT` | `$(UPLOAD_PORT)` | Serial port for the monitor |
+| `MONITOR_SPEED` | `115200` | Baud rate for the monitor |
+| `MONITOR_PAR` | `--rts=0 --dtr=0` | Additional parameters for the monitor |
+| `OTA_ADDR` | | Address of the device for `ota` and `ota_fs` |
+| `OTA_PORT` | `8266` or `3232` | OTA port of the device |
+| `OTA_HPORT` | | Port to use on the host during OTA |
+| `OTA_PWD` | | OTA password |
+| `HTTP_ADDR` | | Address of the device for `http` |
+| `HTTP_URI` | `/update` | Path of the update page |
+| `HTTP_USR` | `user` | User name for the update page |
+| `HTTP_PWD` | `password` | Password for the update page |
+| `HTTP_OPT` | `--progress-bar -o /dev/null` | Additional parameters for curl |
+
+### Filesystem and flash dump
+
+| Variable | Default | Description |
+|---|---|---|
+| `FS_TYPE` | `littlefs` | Filesystem type, `littlefs` or `spiffs` |
+| `FS_DIR` | `data` in the sketch directory | Directory with the content of the filesystem |
+| `FS_IMAGE` | `$(BUILD_DIR)/FS.bin` | Generated filesystem image |
+| `MK_FS_PATH` | Tool of the core | Command for creating and extracting filesystem images |
+| `DUMP_DIR` | `$(BUILD_ROOT)/dump/<name>_<board>` | Directory for data read from the device |
+| `FLASH_FILE` | `$(DUMP_DIR)/esp_flash.bin` | File for `dump_flash` and `restore_flash` |
+| `DUMP_ADDR` | `0` | Start address for `dump_flash` and `restore_flash` |
+| `DUMP_SIZE` | Size of `FLASH_DEF` (ESP8266), `ALL` (ESP32) | Size to read with `dump_flash` |
+| `FS_DUMP_DIR` | `$(DUMP_DIR)/file_system` | Directory for the files extracted by `dump_fs` |
+| `FS_DUMP_IMAGE` | `$(DUMP_DIR)/FS.bin` | Filesystem image read by `dump_fs` |
+
+### Other operations
+
+| Variable | Default | Description |
+|---|---|---|
+| `SRC_FILE` | | Source file for the `preproc` target |
+| `REQ_GIT_VERSION` | | Version tag for the `set_git_version` target |
+| `OBJ_INFO_FORM` | `0` | Set to 1 for tab separated output from `obj_info` |
+| `OBJ_INFO_SORT` | `1` | Sort column for `obj_info`, 0 to 4 |
+| `VS_CODE_DIR` | Found automatically | Directory for the Visual Studio Code configuration |
+| `VSCODE_INC_EXTRA` | | Additional include directories for Visual Studio Code |
+| `VSCODE_PROJ_NAME` | Found automatically | Visual Studio Code workspace file to open |
+
+### Command overrides
+
+These variables hold complete commands or paths and are normally not
+changed: `ESPTOOL`, `ESPTOOL_BASE`, `ESPTOOL_COM`, `MONITOR_COM`,
+`OTA_TOOL`, `HTTP_TOOL`, `MAIN_EXE`, `OS_NAME` and `CMD_LINE`.
 
 ## Shortcut commands
 
@@ -363,7 +493,7 @@ make -f makeEspArduino.mk ESP_ROOT=~/esp32 CHIP=esp32 install
 Installation to the default system location may require elevated
 privileges.
 
-#### Advanced usage
+## Advanced usage
 
 The makefile has several variables which control the build. There are
 different ways to change the defaults of these variables.
@@ -501,7 +631,7 @@ operations, configuration variables and their default values via the
 
     espmake help
 
-##### Build time and version information
+### Build time and version information
 
 makeESPArduino will also automatically produce header and c files which
 contain information about the time when the build (link) was performed.
@@ -519,7 +649,7 @@ string constant fields:
 | **time** | Build time |
 | **env_version** | ESP Arduino version |
 
-##### Including the makefile
+### Including the makefile
 
 The easiest way to control the makefile is by defining the desired
 values of the control variables in your own makefile and then include
@@ -568,7 +698,7 @@ value is the OS specific standard config directory, i.e.
 Please note that the local config file can always override definitions
 in the global one.
 
-#### Flash operations
+## Flash operations
 
 Serial flashing uses the upload recipe defined by the selected ESP
 Arduino core.
@@ -600,7 +730,7 @@ The upload baud rate is controlled by `UPLOAD_SPEED`. Its default is
 taken from the selected board configuration. Higher speeds such as
 921600 may work depending on the board and host interface.
 
-#### Building a filesystem
+## Building a filesystem
 
 There are also rules in the makefile which can be used for building and
 uploading a complete flash filesystem to the ESP. This is basically the
@@ -644,7 +774,7 @@ For ESP32 these operations use the filesystem partition resolved from the
 selected partition table. For ESP8266 they use the filesystem start and size
 provided by the selected flash layout.
 
-#### Specifying custom partition schemes
+## Specifying custom partition schemes
 
 You may wish to specify a custom partitioning table, as defined in the
 [ESP32
@@ -654,7 +784,7 @@ file. The default partition table is taken from the selected board/core
 configuration. Set `PART_FILE` when an explicit custom partition table
 is required.
 
-#### Additional flash I/O operations
+## Additional flash I/O operations
 
 The makefile has rules for dumping and restoring flash memory to and from
 a raw binary file. This can be convenient for saving a specific state or
@@ -680,7 +810,7 @@ Examples:
 The direct flash maintenance operations use the esptool command syntax
 appropriate for the selected ESP8266 or ESP32 core.
 
-#### Building an object file library
+## Building an object file library
 
 It is also possible to build a library containing all the object files
 referenced in the build (excluding the sketch itself). This can e.g. be
@@ -691,7 +821,7 @@ Example:
 
     espmake lib
 
-#### Monitor
+## Monitor
 
 makeEspArduino provides a **monitor** target for connecting to the board's
 serial port. By default it uses the included `tools/miniterm.py`, a small
@@ -717,9 +847,9 @@ output is passed through unchanged.
 
 The **run** target performs a combined flash and monitor operation.
 
-#### Misc build features
+## Misc build features
 
-##### Using ccache
+### Using ccache
 
 If you want to speed up your builds with makeEspArduino you can install
 ccache on your system, https://ccache.dev/
@@ -730,20 +860,20 @@ by preceding all C and C++ compilation commands with ccache.
 In case you have ccache installed but don't want to use it for the
 build, you can set the variable **USE_CCACHE=0**
 
-##### Cross compilation
+### Cross compilation
 
 If you want some other prefix to the C compiler command line the
 following variables are available: **C_COM_PREFIX** and
 **CPP_COM_PREFIX**
 
-##### Parallel builds
+### Parallel builds
 
 The actual make operation is performed using parallel build compilation
 threads. By default all CPU cores of the machine are used. You can
 however limit the number of compilation threads started by setting the
 **BUILD_THREADS** variable to a desired alternate number.
 
-##### Automatic rebuild
+### Automatic rebuild
 
 A record of the command line parameters and git versions used in the
 last build is stored in the build directory. If any of these are changed
@@ -752,7 +882,7 @@ rebuild is made in order to ensure that all possible changes are
 applied. If you don't want this function just define the variable
 **IGNORE_STATE**.
 
-##### Intermediate object archive
+### Intermediate object archive
 
 For ESP8266, makeEspArduino links user object files through an archive by
 default. This historically reduces RAM usage in some builds by allowing the
@@ -762,7 +892,7 @@ to link the user object files directly instead.
 ESP32 does not use this option; user object files are linked directly, matching
 the Arduino-ESP32 build recipe.
 
-#### User defined make rules
+## User defined make rules
 
 makeEspArduino has make rules for all the types of input files that are
 normally part of a build of Arduino for esp. If you want to add other
@@ -783,7 +913,7 @@ Example of contents for such a file:
       echo Running my make rule for $<
       my_command $<
 
-#### Setting used version of ESP Arduino
+## Setting used version of ESP Arduino
 
 The rule **set_git_version** can be used to control which version tag to
 be used in the git repo specified via **ESP_ROOT**. It will perform the
@@ -793,7 +923,7 @@ Example:
 
     espmake set_git_version REQ_GIT_VERSION=2.6.3
 
-#### Using Visual Studio Code
+## Using Visual Studio Code
 
 Visual Studio Code is a great editor which can be used together with
 makeEspArduino. The makefile contains a rule named "vscode". When
@@ -820,13 +950,13 @@ Code.
 After generating the configuration files makeEspArduino will launch
 Visual Studio (if available in the path)
 
-#### Crash analysis
+## Crash analysis
 
 The rule **crash** will enable you to paste the output of a program
 crash for esp8266 or esp32. Explanatory reason and call stack traceback
 will be listed with source file and line number for each call found.
 
-#### Compiler preprocessor
+## Compiler preprocessor
 
 Sometimes it can be useful to see the actual full source file content
 once all include files and macros have been expanded. The rule
@@ -835,7 +965,7 @@ to be analyzed is specified via the variable **SRC_FILE**. Example:
 
     espmake preproc SRC_FILE=my_file.ino
 
-#### Memory usage analysis
+## Memory usage analysis
 
 There are two rules which can be used for analyzing the memory usage of
 a build.
@@ -852,7 +982,7 @@ variable OBJ_INFO_FORM to 1. The listing is by default sorted by
 descending RAM values but this can be also be changed by defining the
 variable OBJ_INFO_SORT to a value between 0 and 4.
 
-#### Operating system specifics
+## Operating system specifics
 
 makeEspArduino is intended to work completely on all the operating
 systems specified above. All the required specific setting for the
@@ -868,7 +998,30 @@ format.
 If your project has additional specific requirements you can add them
 under conditional statements of **\$(OS)** in your project makefiles
 
-#### Testing
+## Troubleshooting
+
+The targets **info** and **help** show the version of makeEspArduino and of
+the selected ESP Arduino core. Use `VERBOSE=1` to see all executed commands.
+
+| Message or problem | Cause and solution |
+|---|---|
+| `arduino-cli is required when ESP_ROOT is not specified` | Install arduino-cli, or set `ESP_ROOT` to a git checkout of the core |
+| `arduino-cli could not resolve installed platform` | The platform for the chip is not installed in the Arduino package installation, or `CHIP` or `BOARD` is wrong. Check with `arduino-cli core list` and `arduino-cli board listall` |
+| `Invalid board` | The name is not defined by the core. The complete name must be given, see `list_boards` |
+| `No sketch specified or found` | Run the command in the sketch directory or specify `SKETCH`. Use `DEMO=1` to test the installation |
+| `Upload port not found or defined` | No USB serial device was found, pyserial is not installed, or none of several connected boards has the chip type of the selected board. Specify `UPLOAD_PORT` |
+| The upload fails with a permission error | The user must have access to the serial port, on Linux normally via the group `dialout` |
+| `Build state has changed, doing a full rebuild` | A variable on the command line or a git version was changed since the last build. This is the intended behavior, see **IGNORE_STATE** |
+| A source file in the sketch directory is not built | Source files are found via the header files which are included. Include a header file located in the same directory, or add the file to `LIBS` |
+| Unexpected files are built, or symbols are defined several times | A header file name is matched by a file in an unrelated library. Check with `list_lib` and use `EXCLUDE_DIRS` |
+| The build stopped working after an update of the ESP Arduino core | New versions of the cores sometimes require changes in makeEspArduino. Update makeEspArduino, and if that doesn't help, report an issue with the output from `info` |
+
+## Release notes
+
+The changes of each release, including what to consider when upgrading,
+are described in [CHANGELOG.md](CHANGELOG.md).
+
+## Testing
 
 The script `test/run.sh` is used for verifying changes of makeEspArduino itself.
 

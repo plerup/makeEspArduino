@@ -64,8 +64,10 @@ targets probe the ports for the right chip type, which resets the probed boards.
 
 ## Conventions
 
-- Every user-settable variable is documented in `README.md` and listed by the `help`
-  target. Update both when adding or changing one.
+- Every user-settable variable is in the variable reference in `README.md`; a script
+  test fails when one is missing. The common ones are also listed by the `help` target.
+- User-visible changes go in `CHANGELOG.md` under "Unreleased", with an upgrade note
+  when existing behaviour changes. The heading gets the version and date at release.
 - Variables that do not affect the build output must be excluded from the build state
   check (`STATE_INF`), otherwise passing them triggers a full rebuild.
 - Each file carries the project header with license and copyright lines.
