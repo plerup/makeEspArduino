@@ -1,0 +1,96 @@
+# Tests for makeEspArduino, see test/run.sh
+#
+# Besides testing changes of this repository, the weekly run gives an early
+# warning when a new release or commit of the ESP Arduino cores breaks the build.
+
+name: Test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Mondays 05:00 UTC
+    - cron: "0 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    name: Helper scripts (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run script tests
+        run: test/run.sh scripts
+
+  package:
+    name: Package install (${{ matrix.chip }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - chip: esp8266
+            index: https://arduino.esp8266.com/stable/package_esp8266com_index.json
+          - chip: esp32
+            index: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install required packages
+        run: sudo apt-get update && sudo apt-get install -y python3-serial
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install the latest released core
+        run: |
+          arduino-cli core update-index --additional-urls "${{ matrix.index }}"
+          arduino-cli core install "${{ matrix.chip }}:${{ matrix.chip }}" --additional-urls "${{ matrix.index }}"
+          arduino-cli core list
+      - name: Run build tests
+        run: test/run.sh build
+
+  git:
+    name: Git checkout (${{ matrix.chip }} ${{ matrix.ref }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - chip: esp8266
+            repository: esp8266/Arduino
+            ref: master
+          - chip: esp32
+            repository: espressif/arduino-esp32
+            ref: master
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install required packages
+        run: sudo apt-get update && sudo apt-get install -y python3-serial python3-requests
+      - name: Get the core
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          path: core
+          submodules: recursive
+      - name: Install the tools of the core
+        working-directory: core/tools
+        run: python3 get.py
+      - name: Run build tests
+        run: |
+          if [ "${{ matrix.chip }}" = "esp32" ]; then
+            export ESP32_ROOT="$GITHUB_WORKSPACE/core"
+          else
+            export ESP8266_ROOT="$GITHUB_WORKSPACE/core"
+          fi
+          test/run.sh build

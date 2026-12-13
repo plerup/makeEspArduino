@@ -867,3 +867,21 @@ format.
 
 If your project has additional specific requirements you can add them
 under conditional statements of **\$(OS)** in your project makefiles
+
+#### Testing
+
+The script `test/run.sh` is used for verifying changes of makeEspArduino itself.
+
+    test/run.sh scripts
+
+tests the helper scripts with a set of small fixture files. It only requires
+perl and python3.
+
+    test/run.sh build
+
+builds the demo sketch and runs the make targets which don't require a
+connected board. This is done for the Arduino package installations of
+esp8266 and esp32, when available, and for the git checkouts specified via
+the environment variables `ESP8266_ROOT` and `ESP32_ROOT`.
+
+Both parts are run when no parameter is given.

@@ -1,0 +1,30 @@
+# Platform definitions used by the parser tests
+
+name=Test Platform
+version=1.0.0
+
+compiler.path={runtime.platform.path}/bin/
+compiler.c.cmd=test-gcc
+compiler.cpp.cmd=test-g++
+compiler.ar.cmd=test-ar
+compiler.ar.flags=cr
+compiler.size.cmd=test-size
+compiler.warning_flags=-w
+compiler.cpreprocessor.flags=-DPRE
+build.extra_flags=-DEXTRA
+
+recipe.c.o.pattern="{compiler.path}{compiler.c.cmd}" {compiler.cpreprocessor.flags} {build.extra_flags} -DF_CPU={build.f_cpu} -DFLASH={build.flash_size} -DLWIP={build.lwip} {includes} "{source_file}" -o "{object_file}"
+recipe.cpp.o.pattern="{compiler.path}{compiler.cpp.cmd}" {compiler.cpreprocessor.flags} {includes} "{source_file}" -o "{object_file}"
+recipe.S.o.pattern="{compiler.path}{compiler.c.cmd}" -x assembler-with-cpp "{source_file}" -o "{object_file}"
+recipe.ar.pattern="{compiler.path}{compiler.ar.cmd}" {compiler.ar.flags} "{archive_file_path}" "{object_file}"
+recipe.c.combine.pattern="{compiler.path}{compiler.c.cmd}" -o "{build.path}/{build.project_name}.elf" {object_files}
+recipe.objcopy.hex.pattern="{compiler.path}test-objcopy" "{build.path}/{build.project_name}.elf" "{build.path}/{build.project_name}.bin"
+recipe.size.pattern="{compiler.path}{compiler.size.cmd}" -A "{build.path}/{build.project_name}.elf"
+recipe.size.regex=^(?:\.text)\s+([0-9]+).*
+recipe.size.regex.data=^(?:\.data|\.bss)\s+([0-9]+).*
+
+# Properties inside a tool definition are local to that tool
+tools.esptool.path={runtime.platform.path}/tools
+tools.esptool.cmd=esptool
+tools.esptool.upload.pattern="{path}/{cmd}" --port "{serial.port}" {upload.pattern_args}
+tools.esptool.upload.pattern_args=write "{build.path}/{build.project_name}.bin"

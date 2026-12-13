@@ -1,0 +1,2 @@
+# A property which refers to itself must be reported, not loop forever
+loop.prop=x {loop.prop}

@@ -1,0 +1,35 @@
+# Board definitions used by the parser tests
+
+menu.xtal=CPU Frequency
+menu.eesz=Flash Size
+menu.ip=lwIP Variant
+
+# Listed first to verify that a board name must match completely
+x_tboard.name=Other Test Board
+x_tboard.build.mcu=othermcu
+x_tboard.build.variant=other
+x_tboard.menu.eesz.8M=8MB
+x_tboard.menu.eesz.8M.build.flash_size=8M
+x_tboard.menu.ip.zz=Other variant
+x_tboard.menu.ip.zz.build.lwip=zz
+# Literal braces around property references, as used in debug configurations
+x_tboard.debug.args=set ::bin {{build.path}/{build.project_name}.bin}
+
+tboard.name=Test Board
+tboard.build.mcu=testmcu
+tboard.build.variant=tvariant
+tboard.build.f_cpu=80000000L
+tboard.upload.speed=115200
+# The first option of a menu is the default and overrides the base property
+tboard.menu.xtal.160=160 MHz
+tboard.menu.xtal.160.build.f_cpu=160000000L
+tboard.menu.xtal.80=80 MHz
+tboard.menu.xtal.80.build.f_cpu=80000000L
+tboard.menu.eesz.1M=1MB
+tboard.menu.eesz.1M.build.flash_size=1M
+tboard.menu.eesz.4M=4MB
+tboard.menu.eesz.4M.build.flash_size=4M
+tboard.menu.ip.lm=Lower Memory
+tboard.menu.ip.lm.build.lwip=lm
+tboard.menu.ip.hb=Higher Bandwidth
+tboard.menu.ip.hb.build.lwip=hb
