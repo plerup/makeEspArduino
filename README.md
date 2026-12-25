@@ -20,6 +20,7 @@ located outside the directory hierarchy required by the Arduino IDE.
 makeEspArduino supports:
 
 -   ESP8266 and ESP32 Arduino cores
+-   an install script which sets up the cores and their tools
 -   Arduino Boards Manager installations
 -   Explicit ESP Arduino git checkouts
 -   automatic source and library discovery
@@ -135,6 +136,48 @@ cd makeEspArduino
 ```
 
 ## Quick start
+
+### Using the install script
+
+The simplest way to get a complete environment is the install script. It
+clones the ESP8266 and/or ESP32 Arduino core from GitHub, installs their
+compilers and tools, creates a Python environment with pyserial, and creates
+the commands `espmake` and `espmake32` in `~/.local/bin`:
+
+``` sh
+./install
+```
+
+Everything is placed in one directory, by default `~/.makeEspArduino`, so
+nothing else on the system is changed and the installation is removed by
+deleting that directory. The script asks for:
+
+-   the installation directory
+-   the chips to install: `esp8266`, `esp32` or `both`. The ESP32 core with
+    its tools requires several gigabytes
+-   the version of each core: a tag, a branch or `latest` for the latest release
+-   whether these cores should be used when `ESP_ROOT` is not specified,
+    instead of an Arduino package installation
+
+Each question has an option with the same meaning, and `--use_defaults`
+gives an installation without questions:
+
+``` sh
+./install --use_defaults --chips=esp32 --esp32=3.3.11
+```
+
+See the head of the file `install` for all the options. Running the script
+again updates an existing installation; a core which already has the
+requested version is not downloaded again.
+
+Then build and flash the demo with:
+
+``` sh
+espmake DEMO=1 flash
+espmake32 DEMO=1 flash
+```
+
+The install script is so far only available for Linux.
 
 ### Using an Arduino package installation
 
@@ -447,7 +490,8 @@ in the sections further down.
 
 | Variable | Default | Description |
 |---|---|---|
-| `ESP_ROOT` | | Git checkout of the ESP Arduino core. When not set, the Arduino package installation is used |
+| `ESP_ROOT` | | Git checkout of the ESP Arduino core. When not set, the core of the install script or the Arduino package installation is used |
+| `INSTALL_DEFAULT` | Set by the install script | Set to 0 to use the Arduino package installation instead of the cores of the install script when `ESP_ROOT` is not set |
 | `ARDUINO_CLI` | Found via the path | The arduino-cli command, package installation only |
 | `ARDUINO_FQBN` | `<chip>:<chip>:<board>` | Board identifier for arduino-cli, package installation only |
 | `ARDUINO_ROOT` | `~/.arduino15` | Arduino configuration directory, used for locating the sketchbook |
@@ -512,8 +556,9 @@ changed: `ESPTOOL`, `ESPTOOL_BASE`, `ESPTOOL_COM`, `MONITOR_COM`,
 
 ## Shortcut commands
 
-The `install` target can create the `espmake`/`espmake32` shortcut
-commands:
+The install script creates the commands `espmake` and `espmake32` for the
+cores which it installs. For a core in another location, the `install`
+target can create the same commands:
 
 ``` sh
 make -f makeEspArduino.mk ESP_ROOT=~/esp8266 install

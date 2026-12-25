@@ -19,6 +19,9 @@ OS ?= $(shell uname -s)
 # Include possible operating-system-specific settings
 -include $(dir $(__THIS_FILE))/os/$(OS).mk
 
+# Include possible settings from the install script
+-include $(dir $(__THIS_FILE))setup.mk
+
 # Include possible global user settings
 CONFIG_ROOT ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)
 -include $(CONFIG_ROOT)/makeEspArduino/config.mk
@@ -125,6 +128,15 @@ endif
 
 # The default board must be known before resolving an installed platform with arduino-cli
 BOARD ?= $(if $(IS_ESP32),esp32,generic)
+
+# Use the core from the install script when no other location is specified
+ifndef ESP_ROOT
+  ifeq ($(INSTALL_DEFAULT),1)
+    ifneq ($(wildcard $(INSTALL_ROOT)/$(CHIP)/cores/$(CHIP)),)
+      ESP_ROOT := $(INSTALL_ROOT)/$(CHIP)
+    endif
+  endif
+endif
 
 # ESP Arduino directories
 ifndef ESP_ROOT
@@ -597,7 +609,7 @@ endif
 	git -C $(ESP_ROOT) clean -fdxq -f
 	git -C $(ESP_ROOT) submodule update --init
 	git -C $(ESP_ROOT) submodule foreach -q --recursive git clean -xfd
-	cd $(ESP_ROOT)/tools; ./get.py -q
+	cd $(ESP_ROOT)/tools; ./get.py $(if $(IS_ESP32),,-q)
 
 # Generate a Visual Studio Code configuration and launch VS Code
 BIN_DIR = /usr/local/bin
@@ -612,6 +624,7 @@ vscode: $(ARDUINO_MK)
 	$(PYTHON) $(__TOOLS_DIR)/vscode.py -n $(MAIN_NAME) -m "$(_MAKE_COM)" -w "$(VS_CODE_DIR)" -i "$(VSCODE_INC_EXTRA)" -p "$(VSCODE_PROJ_NAME)" $(CPP_COM)
 
 # Create a shortcut command for running this file
+.PHONY: install
 install:
 	@echo Creating command \"$(_SCRIPT)\" in $(BIN_DIR)
 	sudo sh -c 'echo $(_MAKE_COM) "\"\$$@\"" >$(BIN_DIR)/$(_SCRIPT)'

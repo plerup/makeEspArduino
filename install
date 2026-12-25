@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+#====================================================================================
+# install
+#
+# Starts the installation of makeEspArduino on Linux, see install.py
+#
+# Options:
+#   --use_defaults       No prompts, default values are used
+#   --root=<dir>         Installation root directory, default ~/.makeEspArduino
+#   --bin_dir=<dir>      Directory for the command shortcuts, default ~/.local/bin
+#   --chips=<chips>      The cores to install: esp8266, esp32 or both
+#   --esp8266=<version>  Tag or branch of the ESP8266 Arduino repo, or latest
+#   --esp32=<version>    Tag or branch of the ESP32 Arduino repo, or latest
+#   --default=yes|no     Use the installed cores when ESP_ROOT is not specified
+#
+# This file is part of makeESPArduino
+# License: LGPL 2.1
+# General and full license information is available at:
+#    https://github.com/plerup/makeEspArduino
+#
+# Copyright (c) 2026 Peter Lerup. All rights reserved.
+#
+#====================================================================================
+
+set -e
+
+this_dir=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+
+# The minimum required for starting the installation
+missing=()
+command -v python3 >/dev/null 2>&1 || missing+=("python3")
+python3 -c "import venv, ensurepip" 2>/dev/null || missing+=("python3-venv")
+if [[ ${#missing[@]} -gt 0 ]]; then
+  if ! command -v apt-get >/dev/null 2>&1; then
+    echo "* Error: These packages must be installed first: ${missing[*]}"
+    exit 1
+  fi
+  echo "Installing: ${missing[*]}"
+  sudo=""
+  if [[ $EUID -ne 0 ]]; then
+    echo "Admin rights are required for this"
+    sudo="sudo"
+  fi
+  $sudo apt-get -qq update
+  $sudo env DEBIAN_FRONTEND=noninteractive apt-get -qq install -y "${missing[@]}" >/dev/null
+fi
+
+exec python3 "$this_dir/install.py" "$@"

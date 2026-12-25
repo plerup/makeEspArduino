@@ -11,6 +11,16 @@ history is available in the git log.
   Makefiles which call one of them by name, e.g. `vscode.pl` located via the
   `tools_dir` target, must be changed to use `vscode.py`
 
+### Added
+
+- Install script, `install`, which clones the ESP8266 and/or ESP32 Arduino
+  core with compilers and tools into a directory of its own, default
+  `~/.makeEspArduino`, and creates the commands `espmake` and `espmake32`.
+  Linux only so far
+- The cores of the install script are used when `ESP_ROOT` is not specified.
+  This is selected during the installation and can be changed with
+  `INSTALL_DEFAULT`
+
 ### Changed
 
 - Perl is no longer required. All helper scripts are written in Python

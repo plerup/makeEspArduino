@@ -213,6 +213,16 @@ print("\n".join(bad))
 sys.exit(1 if bad else 0)
 PYEOF
   exit_ok   "chip names are converted to mcu names"
+
+  group "install.py"
+  run python3 "$ROOT_DIR/install.py" --help
+  exit_ok   "the options are shown"
+  has       "the options of the questions are listed" "--chips CHIPS +The cores"
+  # Stops before anything is downloaded or created
+  run python3 "$ROOT_DIR/install.py" --use_defaults --root="$TEST_ROOT/install" --chips=esp8266,avr
+  exit_fail "an unknown chip is rejected"
+  has       "the unknown chip is named" "Unknown chip: avr"
+  if [ ! -e "$TEST_ROOT/install" ]; then pass "nothing is installed"; else fail "nothing is installed"; fi
 }
 
 #====================================================================================
@@ -309,14 +319,14 @@ build_tests() {
   if command -v arduino-cli >/dev/null 2>&1; then
     cores=$(arduino-cli core list 2>/dev/null)
     if grep -q '^esp8266:esp8266 ' <<<"$cores"; then
-      build_case esp8266_package generic 40201234
+      build_case esp8266_package generic 40201234 INSTALL_DEFAULT=0
       found=1
     fi
     if grep -q '^esp32:esp32 ' <<<"$cores"; then
-      build_case esp32_package esp32 400d1234 CHIP=esp32
+      build_case esp32_package esp32 400d1234 CHIP=esp32 INSTALL_DEFAULT=0
       # Other chip variants, with another toolchain and native USB
-      build_case esp32s3_package esp32s3 42001234 CHIP=esp32 BOARD=esp32s3
-      build_case esp32c3_package esp32c3 42001234 CHIP=esp32 BOARD=esp32c3
+      build_case esp32s3_package esp32s3 42001234 CHIP=esp32 BOARD=esp32s3 INSTALL_DEFAULT=0
+      build_case esp32c3_package esp32c3 42001234 CHIP=esp32 BOARD=esp32c3 INSTALL_DEFAULT=0
       found=1
     fi
   fi

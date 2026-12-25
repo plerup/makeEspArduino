@@ -13,6 +13,12 @@ There are two environment modes, and a change must work in both:
 - **Git checkout**: `ESP_ROOT` points at a clone of the core. `platform.txt` and
   `boards.txt` are parsed directly.
 
+`install` (which starts `install.py`) clones the cores into `~/.makeEspArduino` and
+writes `setup.mk` beside the makefile. With that file present, an unset `ESP_ROOT`
+selects the installed core, i.e. git checkout mode; `INSTALL_DEFAULT=0` gives package
+mode. Test the installer only with `--root` and `--bin_dir` in a scratch directory, and
+remove the generated `setup.mk` afterwards.
+
 Two makefiles are generated into the build directory and included:
 
 - `arduino.mk` from `tools/parse_arduino.py`: compile, link, upload and filesystem
