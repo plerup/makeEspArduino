@@ -7,7 +7,7 @@
 # Usage: test/run.sh [scripts] [build]
 #
 #   scripts  Tests of the helper scripts using small fixture files.
-#            Fast, requires only perl and python3.
+#            Fast, requires only python3.
 #   build    Builds the demo sketch for all available ESP Arduino installations
 #            and runs the make targets which don't require a connected board.
 #
@@ -109,11 +109,11 @@ parse() {
   local board=$1 flash=$2 lwip=$3
   shift 3
   [ $# -eq 0 ] && set -- "$FIX/core/boards.txt" "$FIX/core/platform.txt"
-  run env -u ARDUINO_CLI_PROPERTIES $TIMEOUT perl "$TOOLS/parse_arduino.pl" "$FIX/core" "$board" "$flash" "" linux "$lwip" "$@"
+  run env -u ARDUINO_CLI_PROPERTIES $TIMEOUT python3 "$TOOLS/parse_arduino.py" "$FIX/core" "$board" "$flash" "" linux "$lwip" "$@"
 }
 
 script_tests() {
-  group "parse_arduino.pl"
+  group "parse_arduino.py"
   parse tboard "" ""
   exit_ok   "literal braces in a property value don't cause a hang"
   has       "first menu option is the default"          '^C_COM=.* -DFLASH=1M -DLWIP=lm '
@@ -144,8 +144,8 @@ script_tests() {
   has       "self referring property is reported"       'Recursive property definition: loop\.prop'
 
   #----------------------------------------------------------------------------
-  group "board_op.pl"
-  local op="perl $TOOLS/board_op.pl $FIX/core/boards.txt"
+  group "board_op.py"
+  local op="python3 $TOOLS/board_op.py $FIX/core/boards.txt"
   run $op tboard check;        has     "existing board is accepted"          '^1$'
   run $op board check;         has_not "partial board name is rejected"      '.'
   run $op tboar check;         has_not "truncated board name is rejected"    '.'
@@ -157,11 +157,11 @@ script_tests() {
   run $op tboard list_names;   has     "boards are listed"                   '^x_tboard +Other Test Board$'
 
   #----------------------------------------------------------------------------
-  group "find_src.pl"
+  group "find_src.py"
   local src=$FIX/src
   find_src() {
     # find_src <core dirs> <exclude>
-    run env CORE_INC_DIRS="$1" perl "$TOOLS/find_src.pl" "$2" "" "$src/sketch/sketch.ino" "" "" "$src/libs" ""
+    run env CORE_INC_DIRS="$1" python3 "$TOOLS/find_src.py" "$2" "" "$src/sketch/sketch.ino" "" "" "$src/libs" ""
   }
   find_src "$src/core" ""
   exit_ok   "source search"

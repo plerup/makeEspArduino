@@ -1,6 +1,6 @@
 # makeEspArduino
 
-A GNU makefile (`makeEspArduino.mk`) plus Perl/Python helpers in `tools/` for building
+A GNU makefile (`makeEspArduino.mk`) plus Python helpers in `tools/` for building
 ESP8266 and ESP32 Arduino projects without the Arduino IDE. `README.md` is the user
 documentation.
 
@@ -15,9 +15,9 @@ There are two environment modes, and a change must work in both:
 
 Two makefiles are generated into the build directory and included:
 
-- `arduino.mk` from `tools/parse_arduino.pl`: compile, link, upload and filesystem
+- `arduino.mk` from `tools/parse_arduino.py`: compile, link, upload and filesystem
   commands. Change build commands there, not in the main makefile.
-- `src_list.mk` from `tools/find_src.pl`: user sources and include directories, found
+- `src_list.mk` from `tools/find_src.py`: user sources and include directories, found
   by following `#include` lines. It is a heuristic and does not evaluate `#ifdef`.
 
 Locate toolchain binaries via `$(TOOL_PREFIX)` (derived from the resolved C compiler),
@@ -36,7 +36,7 @@ but only against the latest cores, so the old cores must be tested locally.
 
 Bugs typically show up for only one chip in one mode, so run the build tests for both
 chips in both modes before a change is considered done. Add a fixture test when fixing
-a bug in a helper script. When changing `parse_arduino.pl`, also compare the generated
+a bug in a helper script. When changing `parse_arduino.py`, also compare the generated
 `arduino.mk` before and after for a real core.
 
 To build by hand: `make -f makeEspArduino.mk DEMO=1 BUILD_ROOT=<tmp dir>`, adding
@@ -53,7 +53,9 @@ called while make is parsing is stuck.
   hyphens (`read-flash`). Use the `ESPTOOL_*` name variables.
 - Linux is the primary platform. `os/*.mk` holds overrides for macOS, OpenBSD and
   Cygwin; these can usually not be tested, so say so when changing them.
-- Helpers use only core Perl modules and the Python standard library plus pyserial.
+- Helpers are Python and use only the standard library plus pyserial. Perl is no longer
+  used. Their output must not depend on the system: write LF line endings and paths
+  with forward slashes.
 
 ## Hardware
 

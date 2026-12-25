@@ -3,6 +3,25 @@
 The most important changes of each release of makeEspArduino. The complete
 history is available in the git log.
 
+## Unreleased
+
+### Upgrading
+
+- The helper scripts are now written in Python and have the extension `.py`.
+  Makefiles which call one of them by name, e.g. `vscode.pl` located via the
+  `tools_dir` target, must be changed to use `vscode.py`
+
+### Changed
+
+- Perl is no longer required. All helper scripts are written in Python
+- The numbering of copied source files with duplicate names, and the order
+  of the library files given in `LIBS`, are now always the same
+
+### Fixed
+
+- `obj_info` did not show files with a hyphen in the name, e.g.
+  `esp32-hal-gpio.c`, or two files with the same name
+
 ## 8.1.0 - 2026-12-13
 
 - A project source file can now have the same name as a file in the core.

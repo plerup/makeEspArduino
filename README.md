@@ -115,7 +115,6 @@ procedure provided by the corresponding upstream repository.
 The basic host requirements are:
 
 -   GNU Make
--   Perl
 -   Python 3
 -   [pyserial](https://pyserial.readthedocs.io/)
 -   the tools required by the selected ESP Arduino core
@@ -1059,7 +1058,7 @@ The script `test/run.sh` is used for verifying changes of makeEspArduino itself.
     test/run.sh scripts
 
 tests the helper scripts with a set of small fixture files. It only requires
-perl and python3.
+python3.
 
     test/run.sh build
 

@@ -167,7 +167,7 @@ ifeq ($(wildcard $(ESP_ROOT)/cores/$(CHIP)),)
 endif
 
 # For a git checkout the filesystem tool is local to the checkout. For a
-# Boards Manager installation MK_FS_PATH is emitted by parse_arduino.pl from
+# Boards Manager installation MK_FS_PATH is emitted by parse_arduino.py from
 # arduino-cli's resolved runtime.tools.* properties.
 ifeq ($(ARDUINO_INSTALL),)
   ifeq ($(wildcard $(MK_FS_PATH)),)
@@ -176,12 +176,12 @@ ifeq ($(ARDUINO_INSTALL),)
 endif
 
 # Validate the selected board
-BOARD_OP = perl $(__TOOLS_DIR)/board_op.pl $(ESP_ROOT)/boards.txt
+BOARD_OP = $(PYTHON) $(__TOOLS_DIR)/board_op.py $(ESP_ROOT)/boards.txt
 ifeq ($(shell $(BOARD_OP) $(BOARD) check),)
   $(error Invalid board: $(BOARD))
 endif
 
-# ESPTOOL_FILE is emitted by parse_arduino.pl from platform properties.
+# ESPTOOL_FILE is emitted by parse_arduino.py from platform properties.
 MCU ?= $(CHIP)
 ESPTOOL ?= $(ESPTOOL_FILE)
 ifeq ($(IS_ESP32),)
@@ -246,10 +246,10 @@ ifdef EXPAND_LIBS
   _LIBS := $(call find_files,S|c|cpp,$(_LIBS))
 endif
 SRC_LIST = $(BUILD_DIR)/src_list.mk
-FIND_SRC_CMD = $(__TOOLS_DIR)/find_src.pl
+FIND_SRC_CMD = $(__TOOLS_DIR)/find_src.py
 $(SRC_LIST): $(MAKEFILE_LIST) $(FIND_SRC_CMD) | $(BUILD_DIR)
 	$(if $(BUILDING),echo "- Finding all involved files for the build ...",)
-	CORE_INC_DIRS='$(CORE_DIR)' perl $(FIND_SRC_CMD) "$(EXCLUDE_DIRS)" "$(EXCLUDE_INC)" $(SKETCH) "$(realpath $(CUSTOM_LIBS))" "$(_LIBS)" $(ESP_LIBS) $(ARDUINO_LIBS) >$(SRC_LIST)
+	CORE_INC_DIRS='$(CORE_DIR)' $(PYTHON) $(FIND_SRC_CMD) "$(EXCLUDE_DIRS)" "$(EXCLUDE_INC)" $(SKETCH) "$(realpath $(CUSTOM_LIBS))" "$(_LIBS)" $(ESP_LIBS) $(ARDUINO_LIBS) >$(SRC_LIST)
 
 ifneq ($(MAKECMDGOALS),clean)
 -include $(SRC_LIST)
@@ -316,9 +316,9 @@ $(ARDUINO_CLI_PROPERTIES): | $(BUILD_DIR)
 	mv "$$tmp" "$@"
 endif
 
-$(ARDUINO_MK): $(ARDUINO_DESC) $(ARDUINO_CLI_PROPERTIES) $(ARDUINO_CONFIG_MAKEFILES) $(__TOOLS_DIR)/parse_arduino.pl | $(BUILD_DIR)
+$(ARDUINO_MK): $(ARDUINO_DESC) $(ARDUINO_CLI_PROPERTIES) $(ARDUINO_CONFIG_MAKEFILES) $(__TOOLS_DIR)/parse_arduino.py | $(BUILD_DIR)
 	$(if $(BUILDING),echo "- Parsing Arduino configuration files ...",)
-	ARDUINO_CLI_PROPERTIES='$(ARDUINO_CLI_PROPERTIES)' MK_FS_MATCH='$(MK_FS_MATCH)' perl $(__TOOLS_DIR)/parse_arduino.pl '$(ESP_ROOT)' $(BOARD) '$(FLASH_DEF)' '$(PARTITION_SCHEME)' '$(OS_NAME)' '$(LWIP_VARIANT)' $(ARDUINO_EXTRA_DESC) $(ARDUINO_DESC) >$(ARDUINO_MK)
+	ARDUINO_CLI_PROPERTIES='$(ARDUINO_CLI_PROPERTIES)' MK_FS_MATCH='$(MK_FS_MATCH)' $(PYTHON) $(__TOOLS_DIR)/parse_arduino.py '$(ESP_ROOT)' $(BOARD) '$(FLASH_DEF)' '$(PARTITION_SCHEME)' '$(OS_NAME)' '$(LWIP_VARIANT)' $(ARDUINO_EXTRA_DESC) $(ARDUINO_DESC) >$(ARDUINO_MK)
 
 ifneq ($(MAKECMDGOALS),clean)
 -include $(ARDUINO_MK)
@@ -434,7 +434,7 @@ $(MAIN_EXE): $(CORE_LIB) $(USER_LIBS) $(USER_OBJ_DEP)
 	$(LD_COM) $(LD_EXTRA)
 	$(GEN_PART_COM)
 	$(OBJCOPY)
-	$(SIZE_COM) | perl $(__TOOLS_DIR)/mem_use.pl "$(MEM_FLASH)" "$(MEM_RAM)"
+	$(SIZE_COM) | $(PYTHON) $(__TOOLS_DIR)/mem_use.py "$(MEM_FLASH)" "$(MEM_RAM)"
 ifneq ($(LWIP_INFO),)
 	@printf "LwIPVariant: $(LWIP_INFO)\n"
 endif
@@ -444,7 +444,8 @@ endif
 ifneq ($(PARTITION_INFO),)
 	@printf "Partition scheme: $(PARTITION_INFO)\n\n"
 endif
-	@perl -e 'print "Build complete. Elapsed time: ", time()-$(START_TIME),  " seconds\n\n"'
+	@echo "Build complete. Elapsed time: $$(( $$(date +%s) - $(START_TIME) )) seconds"
+	@echo
 
 # Flashing operations
 CHECK_PORT = $(if $(UPLOAD_PORT),\
@@ -505,7 +506,7 @@ DUMP_ADDR ?= 0
 # ESP8266 cores use the traditional underscore command names. Current ESP32
 # tool packages use esptool v5 with hyphenated command names.
 ifeq ($(IS_ESP32),)
-  DUMP_SIZE ?= $(shell perl -e 'shift =~ /(\d+)([MK])/ || die "Invalid memory size\n";$$n=$$1*1024;$$n*=1024 if $$2 eq "M";print $$n;' $(FLASH_DEF))
+  DUMP_SIZE ?= $(shell $(PYTHON) $(__TOOLS_DIR)/size_conv.py bytes '$(FLASH_DEF)')
   ESPTOOL_READ_FLASH = read_flash
   ESPTOOL_WRITE_FLASH = write_flash
   ESPTOOL_ERASE_FLASH = erase_flash
@@ -523,7 +524,7 @@ endif
 
 # Format dump address/size for display. Numeric values are shown in hexadecimal;
 # ALL remains unchanged.
-dump_hex = $(shell perl -e '$$v=shift; if (uc($$v) eq "ALL") { print "ALL"; } elsif ($$v =~ /^0x/i) { printf "0x%X", hex($$v); } elsif ($$v =~ /^(\d+)([kKmM])?$$/) { $$n=$$1; $$n*=1024 if defined $$2 && lc($$2) eq "k"; $$n*=1024*1024 if defined $$2 && lc($$2) eq "m"; printf "0x%X", $$n; } else { print $$v; }' '$(1)')
+dump_hex = $(shell $(PYTHON) $(__TOOLS_DIR)/size_conv.py hex '$(1)')
 
 dump_flash:
 	$(CHECK_PORT)
@@ -572,7 +573,8 @@ list_boards:
 	$(BOARD_OP) $(BOARD) list_names
 
 list_lib: $(SRC_LIST)
-	perl -e 'foreach (@ARGV) {print "$$_\n"}' "===== Include directories =====" $(USER_INC_DIRS)  "===== Source files =====" $(USER_SRC)
+	@: $(info ===== Include directories =====) $(foreach f,$(USER_INC_DIRS),$(info $(f))) \
+	   $(info ===== Source files =====) $(foreach f,$(USER_SRC),$(info $(f)))
 
 list_flash_defs:
 ifeq ($(IS_ESP32),)
@@ -607,7 +609,7 @@ else
   _SCRIPT = espmake
 endif
 vscode: $(ARDUINO_MK)
-	perl $(__TOOLS_DIR)/vscode.pl -n $(MAIN_NAME) -m "$(_MAKE_COM)" -w "$(VS_CODE_DIR)" -i "$(VSCODE_INC_EXTRA)" -p "$(VSCODE_PROJ_NAME)" $(CPP_COM)
+	$(PYTHON) $(__TOOLS_DIR)/vscode.py -n $(MAIN_NAME) -m "$(_MAKE_COM)" -w "$(VS_CODE_DIR)" -i "$(VSCODE_INC_EXTRA)" -p "$(VSCODE_PROJ_NAME)" $(CPP_COM)
 
 # Create a shortcut command for running this file
 install:
@@ -615,7 +617,7 @@ install:
 	sudo sh -c 'echo $(_MAKE_COM) "\"\$$@\"" >$(BIN_DIR)/$(_SCRIPT)'
 	sudo chmod +x $(BIN_DIR)/$(_SCRIPT)
 
-# Return the tools directory path (intended for locating vscode.pl from other makefiles)
+# Return the tools directory path (intended for locating vscode.py from other makefiles)
 tools_dir:
 	@echo $(__TOOLS_DIR)
 
@@ -631,11 +633,11 @@ ram_usage: $(MAIN_EXE)
 OBJ_INFO_FORM ?= 0
 OBJ_INFO_SORT ?= 1
 obj_info: $(MAIN_EXE)
-	perl $(__TOOLS_DIR)/obj_info.pl "$(TOOL_PREFIX)size" "$(OBJ_INFO_FORM)" "$(OBJ_INFO_SORT)" $(BUILD_DIR)/*.o $(CORE_OBJ)
+	$(PYTHON) $(__TOOLS_DIR)/obj_info.py "$(TOOL_PREFIX)size" "$(OBJ_INFO_FORM)" "$(OBJ_INFO_SORT)" $(BUILD_DIR)/*.o $(CORE_OBJ)
 
 # Analyze a crash log
 crash: $(MAIN_EXE)
-	perl $(__TOOLS_DIR)/crash_tool.pl "$(TOOL_PREFIX)addr2line" $(BUILD_DIR)/$(MAIN_NAME).elf
+	$(PYTHON) $(__TOOLS_DIR)/crash_tool.py "$(TOOL_PREFIX)addr2line" $(BUILD_DIR)/$(MAIN_NAME).elf
 
 # Run the compiler preprocessor to get the fully expanded source for a file
 preproc:
