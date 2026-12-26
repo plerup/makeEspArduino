@@ -2,7 +2,8 @@
 
 [![Test](https://github.com/plerup/makeEspArduino/actions/workflows/test.yml/badge.svg)](https://github.com/plerup/makeEspArduino/actions/workflows/test.yml)
 
-A Makefile-based build system for ESP8266 and ESP32 Arduino projects.
+A Makefile-based build system for ESP8266 and ESP32 Arduino projects,
+for Linux, Windows, macOS and OpenBSD.
 
 makeEspArduino provides a command-line build environment for the
 [ESP8266 Arduino core](https://github.com/esp8266/Arduino) and
@@ -142,10 +143,16 @@ cd makeEspArduino
 The simplest way to get a complete environment is the install script. It
 clones the ESP8266 and/or ESP32 Arduino core from GitHub, installs their
 compilers and tools, creates a Python environment with pyserial, and creates
-the commands `espmake` and `espmake32` in `~/.local/bin`:
+the commands `espmake` and `espmake32`:
 
 ``` sh
 ./install
+```
+
+On Windows the script is started in a command window with:
+
+``` bat
+install.cmd
 ```
 
 Everything is placed in one directory, by default `~/.makeEspArduino`, so
@@ -177,7 +184,9 @@ espmake DEMO=1 flash
 espmake32 DEMO=1 flash
 ```
 
-The install script is so far only available for Linux.
+On Linux the commands are placed in `~/.local/bin`. On Windows they are
+placed in the directory `bin` of the installation, which is added to the
+path of the user. See [Windows](#windows) for more information.
 
 ### Using an Arduino package installation
 
@@ -467,7 +476,8 @@ in the sections further down.
 
 | Variable | Default | Description |
 |---|---|---|
-| `BUILD_ROOT` | `/tmp/mkESP` | Root directory for all build output |
+| `TMP_DIR` | `/tmp`, on Windows `tmp` in the installation directory | Directory for temporary files |
+| `BUILD_ROOT` | `$(TMP_DIR)/mkESP` | Root directory for all build output |
 | `BUILD_DIR` | `$(BUILD_ROOT)/<name>_<board>` | Directory for the intermediate build files |
 | `BUILD_EXTRA_FLAGS` | | Additional parameters for the compilation commands |
 | `C_PRE_PROC_FLAGS` | | Additional preprocessor parameters |
@@ -768,7 +778,7 @@ value is the OS specific standard config directory, i.e.
 
     Linux:  $(HOME)/.config/makeEspArduino (or $(XDG_CONFIG_HOME)/makeEspArduino)
     Mac:    $(HOME)/Library/makeEspArduino
-    CygWin: $(LOCALAPPDATA)/makeEspArduino
+    Windows: $(LOCALAPPDATA)/makeEspArduino
 
 Please note that the local config file can always override definitions
 in the global one.
@@ -882,6 +892,17 @@ Examples:
     espmake dump_flash FLASH_FILE=app.bin DUMP_ADDR=0x10000 DUMP_SIZE=0x100000
     espmake restore_flash FLASH_FILE=app.bin DUMP_ADDR=0x10000
 
+Reading the flash of an ESP32 board connected via the built in USB of the
+chip can fail with "Packet content transfer stopped". This is a bug in
+esptool 5.3.1, which is the version included in ESP32 Arduino 3.3 and 4.0.
+The read is then automatically repeated without the stub flasher of
+esptool, which is several times slower. This does not help for all chips,
+the ESP32-C5 is one example. A later version of esptool can then be used
+instead, 5.7.0 is known to work:
+
+    pip install esptool
+    espmake32 dump_flash ESPTOOL="python3 -m esptool"
+
 The direct flash maintenance operations use the esptool command syntax
 appropriate for the selected ESP8266 or ESP32 core.
 
@@ -927,7 +948,8 @@ The **run** target performs a combined flash and monitor operation.
 ### Using ccache
 
 If you want to speed up your builds with makeEspArduino you can install
-ccache on your system, https://ccache.dev/
+ccache on your system, https://ccache.dev/. The install script installs
+it, on Linux only when `apt-get` is available.
 
 Once installed makeEspArduino will automatically use it during the build
 by preceding all C and C++ compilation commands with ccache.
@@ -1064,10 +1086,29 @@ systems specified above. All the required specific setting for the
 actual operating system is stored in separate makefiles in the sub
 director **/os**.
 
-Please note that Cygwin has some special considerations as most executed
-commands expect Windows notations, e.g. COMx for serial port
-specification. All paths should also be given in the forward slash
-format.
+### Windows
+
+makeEspArduino runs natively on Windows, in a normal command window. A
+native GNU make is used together with the shell and the Unix commands
+which are part of [Git for Windows](https://git-scm.com). Cygwin, MSYS2
+or WSL are not needed, and Cygwin is no longer supported.
+
+The install script, `install.cmd`, sets up everything. It requires Git
+for Windows and Python, and installs them with `winget` if they are
+missing. It downloads make and ccache and creates the commands `espmake` and
+`espmake32`, which set the required path before make is started.
+
+Things which are different on Windows:
+
+-   All paths must be given with forward slashes, e.g.
+    `SKETCH=C:/projects/blink/blink.ino`, and must not contain spaces
+-   Serial ports have names like `COM5`
+-   Temporary files, including the build directories, are stored in the
+    directory `tmp` of the installation
+-   Builds take considerably longer time than on Linux, as starting
+    programs is slow on Windows
+-   The Arduino package installation mode (`arduino-cli`) has not been
+    tested on Windows. Use the cores of the install script
 
 
 If your project has additional specific requirements you can add them

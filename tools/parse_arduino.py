@@ -100,8 +100,18 @@ def multi_com(match):
 
 def set_os_variant(key):
     found = os_match.search(key)
-    if found:
-        vars[found.group(1)] = vars[key]
+    if not found:
+        return
+    name, value = found.group(1), vars[key]
+    if os_name == "windows":
+        # The commands are run by the shell of Git for Windows and not by cmd. The general
+        # variants of the hooks, which are shell commands, are therefore used instead of
+        # the ones for Windows, and so are commands which are cmd files
+        if name.startswith("recipe.hooks.") or re.search(r'\.cmd"?$', value):
+            return
+        # Paths are always written with forward slashes
+        value = value.replace("\\", "/")
+    vars[name] = value
 
 
 def set_make_context():

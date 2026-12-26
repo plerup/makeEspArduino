@@ -43,9 +43,14 @@ def dirname(path):
     return os.path.dirname(path) or "."
 
 
+def portable(path):
+    # Paths are always written with forward slashes
+    return path.replace(os.sep, "/")
+
+
 def expand(pattern):
     # File names in a fixed order, independent of the file system
-    return sorted(glob.glob(pattern), key=lambda name: (name.lower(), name))
+    return sorted((portable(name) for name in glob.glob(pattern)), key=lambda name: (name.lower(), name))
 
 
 def excluded(pattern, path):
@@ -78,7 +83,7 @@ def find_inc(file_name):
                any(os.path.isfile(d + "/" + match) for d in core_dirs):
                 continue
             for search_dir in search_dirs:
-                inc_file = os.path.realpath(search_dir + "/" + match)
+                inc_file = portable(os.path.realpath(search_dir + "/" + match))
                 if not os.path.isfile(inc_file):
                     continue
                 find_inc(inc_file)
@@ -121,7 +126,7 @@ exclude_inc_match = sys.argv[2]
 exclude_inc_match += ("|" if exclude_inc_match else "") + "/FastLED/src/"  # Known problem
 
 # Parameters are within quotes to delay possible wildcard file name expansions
-libs = " ".join(sys.argv[3:]).split()
+libs = portable(" ".join(sys.argv[3:])).split()
 
 found = re.match(r"(.+)/examples/", libs[0]) if libs else None
 if found:
@@ -160,7 +165,7 @@ libs = uniq(libs)
 # These directories will be included in the search for used header files
 for lib in libs:
     for path, dirs, files in os.walk(lib):
-        path = path.replace(os.sep, "/")
+        path = portable(path)
         if len(path) > 1 and path.endswith("/"):
             path = path[:-1]
         if not excluded(exclude_match, path):

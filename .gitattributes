@@ -1,0 +1,3 @@
+# Files are checked out with the same line endings on all systems
+* text=auto eol=lf
+install.cmd text eol=crlf

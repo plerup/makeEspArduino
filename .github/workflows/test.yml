@@ -30,11 +30,47 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - name: Run script tests
+        shell: bash
         run: test/run.sh scripts
+
+  install:
+    name: Install script (${{ matrix.chip }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        chip: [esp8266, esp32]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install (Linux)
+        if: runner.os == 'Linux'
+        run: ./install --use_defaults --chips=${{ matrix.chip }}
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: install.cmd --use_defaults --chips=${{ matrix.chip }}
+      - name: Run build tests
+        shell: bash
+        run: |
+          # Forward slashes also on Windows
+          root="${USERPROFILE:-$HOME}/.makeEspArduino"
+          root="${root//\\//}"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # The make which was installed must be used, not the one of the runner
+            PATH="$(cygpath -u "$root")/$(ls "$root" | grep xpack-windows-build-tools)/bin:$PATH"
+          fi
+          if [ "${{ matrix.chip }}" = "esp32" ]; then
+            export ESP32_ROOT="$root/esp32"
+          else
+            export ESP8266_ROOT="$root/esp8266"
+          fi
+          test/run.sh build
 
   package:
     name: Package install (${{ matrix.chip }})

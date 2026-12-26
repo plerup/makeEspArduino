@@ -13,12 +13,17 @@ history is available in the git log.
 
 - The first build after the upgrade is a full rebuild
 
+- Cygwin is no longer supported on Windows. Use the native Windows support
+  via `install.cmd` instead
+
 ### Added
 
+- Native Windows support, with a native make and the shell of Git for
+  Windows. `install.cmd` installs everything which is required
 - Install script, `install`, which clones the ESP8266 and/or ESP32 Arduino
   core with compilers and tools into a directory of its own, default
   `~/.makeEspArduino`, and creates the commands `espmake` and `espmake32`.
-  Linux only so far
+  It also installs ccache
 - The cores of the install script are used when `ESP_ROOT` is not specified.
   This is selected during the installation and can be changed with
   `INSTALL_DEFAULT`
@@ -34,6 +39,13 @@ history is available in the git log.
 
 ### Fixed
 
+- `dump_flash` and `dump_fs` failed for some ESP32 boards connected via the
+  built in USB of the chip, with "Packet content transfer stopped". This is
+  a bug in esptool 5.3.1. The read is now repeated without the stub flasher
+  of esptool when it fails. See the README for the chips where this does
+  not help
+- A missing `build_opt.h` in the sketch directory no longer depends on
+  `/dev/null`
 - `obj_info` did not show files with a hyphen in the name, e.g.
   `esp32-hal-gpio.c`, or two files with the same name
 

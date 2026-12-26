@@ -58,7 +58,20 @@ called while make is parsing is stuck.
 - ESP8266 esptool uses underscore command names (`read_flash`), ESP32 esptool v5 uses
   hyphens (`read-flash`). Use the `ESPTOOL_*` name variables.
 - Linux is the primary platform. `os/*.mk` holds overrides for macOS, OpenBSD and
-  Cygwin; these can usually not be tested, so say so when changing them.
+  Windows. macOS and OpenBSD can usually not be tested, so say so when changing them.
+- Windows is native: `make.exe` runs recipes with the `sh` of Git for Windows, which
+  `espmake.cmd` puts in `PATH`. Cygwin is not supported. Use `ifdef WINDOWS` for what
+  differs. Rules:
+  - Paths are in the form `C:/dir` everywhere. Never use `/tmp` or `/dev/null` as a
+    file for a native program; use `TMP_DIR`.
+  - Only use commands which are part of Git for Windows.
+  - `python3` is a Microsoft Store link there; use `$(PYTHON)`.
+  - `platform.txt` has `.windows` variants written for `cmd`. `parse_arduino.py` uses
+    the general (shell) variants of the hooks instead and converts backslashes.
+  - `install.cmd` must have CRLF line endings, everything else LF (`.gitattributes`).
+  - The Git `sh` is said to cut command lines from make at about 8100 characters
+    without an error. Not seen here so far, but suspect it when a long link or archive
+    command misbehaves.
 - Helpers are Python and use only the standard library plus pyserial. Perl is no longer
   used. Their output must not depend on the system: write LF line endings and paths
   with forward slashes.

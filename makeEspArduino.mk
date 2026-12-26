@@ -11,16 +11,26 @@
 #
 #====================================================================================
 
+# On Windows a native make is used together with the shell and Unix commands of Git for Windows
+ifeq ($(OS),Windows_NT)
+  WINDOWS = 1
+  SHELL := sh.exe
+  # All paths are in Windows format (C:/...), stop the shell from converting arguments
+  export MSYS_NO_PATHCONV = 1
+  export MSYS2_ARG_CONV_EXCL = *
+  EXE = .exe
+endif
+
 START_TIME := $(shell date +%s)
 __THIS_FILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 __TOOLS_DIR := $(dir $(__THIS_FILE))tools
 OS ?= $(shell uname -s)
 
-# Include possible operating-system-specific settings
--include $(dir $(__THIS_FILE))/os/$(OS).mk
-
 # Include possible settings from the install script
 -include $(dir $(__THIS_FILE))setup.mk
+
+# Include possible operating-system-specific settings
+-include $(dir $(__THIS_FILE))/os/$(OS).mk
 
 # Include possible global user settings
 CONFIG_ROOT ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)
@@ -100,7 +110,8 @@ HTTP_PWD ?= password
 HTTP_OPT ?= --progress-bar -o /dev/null
 
 # Build output directory
-BUILD_ROOT ?= /tmp/mkESP
+TMP_DIR ?= /tmp
+BUILD_ROOT ?= $(TMP_DIR)/mkESP
 BUILD_DIR ?= $(BUILD_ROOT)/$(MAIN_NAME)_$(BOARD)
 
 # Filesystem and corresponding disk directories
@@ -166,7 +177,7 @@ ifndef ESP_ROOT
 else
   # Location defined; assume that it is a git clone
   ESP_ARDUINO_VERSION = $(call git_description,$(ESP_ROOT))
-  MK_FS_PATH ?= $(lastword $(wildcard $(ESP_ROOT)/tools/$(MK_FS_MATCH)/$(MK_FS_MATCH)))
+  MK_FS_PATH ?= $(lastword $(wildcard $(ESP_ROOT)/tools/$(MK_FS_MATCH)/$(MK_FS_MATCH)$(EXE)))
 endif
 ESP_ROOT := $(abspath $(ESP_ROOT))
 ESP_LIBS = $(ESP_ROOT)/libraries
@@ -367,11 +378,11 @@ GEN_H_FILES += $(BUILD_INFO_H)
 # Special handling needed for esp32 build_opt.h
 ifneq ($(IS_ESP32),)
 BUILD_OPT_NAME = build_opt.h
-BUILD_OPT_SRC = $(firstword $(wildcard $(dir $(SKETCH))/$(BUILD_OPT_NAME) /dev/null))
+BUILD_OPT_SRC = $(wildcard $(dir $(SKETCH))$(BUILD_OPT_NAME))
 BUILD_OPT_DST = $(BUILD_DIR)/$(BUILD_OPT_NAME)
 GEN_H_FILES += $(BUILD_OPT_DST)
 $(BUILD_OPT_DST): $(BUILD_OPT_SRC) | $(BUILD_DIR)
-	cp $(BUILD_OPT_SRC) $(BUILD_OPT_DST)
+	$(if $(BUILD_OPT_SRC),cp $(BUILD_OPT_SRC) $@,: >$@)
 	touch $(BUILD_DIR)/file_opts
 endif
 
@@ -535,6 +546,13 @@ else
   ESPTOOL_RESET = $(subst _,-,$(UPLOAD_RESET))
 endif
 
+# Read flash memory: address, size, file
+# The stub flasher of esptool can fail when reading via the built in USB of the
+# ESP32 chips. The read is then repeated without the stub, which is much slower.
+read_flash = $(ESPTOOL_COM) $(ESPTOOL_READ_FLASH) $(1) $(2) $(3)$(if $(IS_ESP32), || \
+  { echo "== Read failed. Trying again without the stub flasher which is slower"; \
+    $(ESPTOOL_COM) --no-stub $(ESPTOOL_READ_FLASH) $(1) $(2) $(3); })
+
 # Format dump address/size for display. Numeric values are shown in hexadecimal;
 # ALL remains unchanged.
 dump_hex = $(shell $(PYTHON) $(__TOOLS_DIR)/size_conv.py hex '$(1)')
@@ -543,7 +561,7 @@ dump_flash:
 	$(CHECK_PORT)
 	@echo Dumping flash memory from $(call dump_hex,$(DUMP_ADDR)), size $(call dump_hex,$(DUMP_SIZE)), to: $(FLASH_FILE)
 	mkdir -p $(dir $(FLASH_FILE))
-	$(ESPTOOL_COM) $(ESPTOOL_READ_FLASH) $(DUMP_ADDR) $(DUMP_SIZE) $(FLASH_FILE)
+	$(call read_flash,$(DUMP_ADDR),$(DUMP_SIZE),$(FLASH_FILE))
 
 dump_fs: prebuild
 	$(CHECK_PORT)
@@ -554,7 +572,7 @@ dump_fs: prebuild
 	@echo Dumping filesystem from $(call dump_hex,$(FS_START)), size $(call dump_hex,$(FS_SIZE)), to: $(FS_DUMP_DIR)
 	rm -rf $(FS_DUMP_DIR)
 	mkdir -p $(FS_DUMP_DIR) $(dir $(FS_DUMP_IMAGE))
-	$(ESPTOOL_COM) $(ESPTOOL_READ_FLASH) $(FS_START) $(FS_SIZE) $(FS_DUMP_IMAGE)
+	$(call read_flash,$(FS_START),$(FS_SIZE),$(FS_DUMP_IMAGE))
 	@echo
 	@echo == Files ==
 	$(EXTRACT_FS_COM)

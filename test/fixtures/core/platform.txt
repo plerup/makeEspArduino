@@ -28,3 +28,9 @@ tools.esptool.path={runtime.platform.path}/tools
 tools.esptool.cmd=esptool
 tools.esptool.upload.pattern="{path}/{cmd}" --port "{serial.port}" {upload.pattern_args}
 tools.esptool.upload.pattern_args=write "{build.path}/{build.project_name}.bin"
+
+# Variants for a specific operating system
+tools.esptool.cmd.windows=esptool.exe
+compiler.size.cmd.windows=sub\test-size.exe
+recipe.hooks.prebuild.1.pattern=sh -c "echo general hook"
+recipe.hooks.prebuild.1.pattern.windows=cmd /c echo windows hook

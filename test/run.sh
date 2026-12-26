@@ -7,7 +7,7 @@
 # Usage: test/run.sh [scripts] [build]
 #
 #   scripts  Tests of the helper scripts using small fixture files.
-#            Fast, requires only python3.
+#            Fast, requires only Python.
 #   build    Builds the demo sketch for all available ESP Arduino installations
 #            and runs the make targets which don't require a connected board.
 #
@@ -37,9 +37,17 @@
 
 set -u
 
-TEST_DIR=$(cd "$(dirname "$0")" && pwd)
+# On Windows (Git for Windows): all paths are in Windows format, stop the shell from converting arguments
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"
+
+# pwd -W gives the Windows form of the path (C:/...) in the shell of Git for Windows
+TEST_DIR=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })
 ROOT_DIR=$(dirname "$TEST_DIR")
 TOOLS=$ROOT_DIR/tools
+# The command python3 is on Windows normally only a link to the Microsoft Store
+if [ -z "${PYTHON:-}" ]; then
+  if python3 -c "" >/dev/null 2>&1; then PYTHON=python3; else PYTHON=python; fi
+fi
 MAKEFILE=$ROOT_DIR/makeEspArduino.mk
 FIX=$TEST_DIR/fixtures
 
@@ -48,6 +56,7 @@ if [ -n "${TEST_ROOT:-}" ]; then
   KEEP_ROOT=1
 else
   TEST_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/mkESP_test.XXXXXX") || exit 1
+  TEST_ROOT=$(cd "$TEST_ROOT" && { pwd -W 2>/dev/null || pwd; })
   KEEP_ROOT=
 fi
 OUT=$TEST_ROOT/out.txt
@@ -109,7 +118,7 @@ parse() {
   local board=$1 flash=$2 lwip=$3
   shift 3
   [ $# -eq 0 ] && set -- "$FIX/core/boards.txt" "$FIX/core/platform.txt"
-  run env -u ARDUINO_CLI_PROPERTIES $TIMEOUT python3 "$TOOLS/parse_arduino.py" "$FIX/core" "$board" "$flash" "" linux "$lwip" "$@"
+  run env -u ARDUINO_CLI_PROPERTIES $TIMEOUT $PYTHON "$TOOLS/parse_arduino.py" "$FIX/core" "$board" "$flash" "" "${PARSE_OS:-linux}" "$lwip" "$@"
 }
 
 script_tests() {
@@ -143,9 +152,18 @@ script_tests() {
   exit_fail "self referring property is rejected"
   has       "self referring property is reported"       'Recursive property definition: loop\.prop'
 
+  PARSE_OS=windows parse tboard "" ""
+  exit_ok   "variants for Windows"
+  has       "the variant of a tool is used"             '^ESPTOOL_FILE = .*/core/tools/esptool\.exe$'
+  has       "paths get forward slashes"                 '/core/bin/sub/test-size\.exe'
+  has       "the general variant of a hook is used"     'echo general hook'
+  has_not   "the cmd variant of a hook is not used"     'cmd /c'
+  parse tboard "" ""
+  has       "the general variants are used on Linux"    '^ESPTOOL_FILE = .*/core/tools/esptool$'
+
   #----------------------------------------------------------------------------
   group "board_op.py"
-  local op="python3 $TOOLS/board_op.py $FIX/core/boards.txt"
+  local op="$PYTHON $TOOLS/board_op.py $FIX/core/boards.txt"
   run $op tboard check;        has     "existing board is accepted"          '^1$'
   run $op board check;         has_not "partial board name is rejected"      '.'
   run $op tboar check;         has_not "truncated board name is rejected"    '.'
@@ -161,7 +179,7 @@ script_tests() {
   local src=$FIX/src
   find_src() {
     # find_src <core dirs> <exclude>
-    run env CORE_INC_DIRS="$1" python3 "$TOOLS/find_src.py" "$2" "" "$src/sketch/sketch.ino" "" "" "$src/libs" ""
+    run env CORE_INC_DIRS="$1" $PYTHON "$TOOLS/find_src.py" "$2" "" "$src/sketch/sketch.ino" "" "" "$src/libs" ""
   }
   find_src "$src/core" ""
   exit_ok   "source search"
@@ -196,7 +214,7 @@ script_tests() {
 
   #----------------------------------------------------------------------------
   group "find_port.py"
-  run python3 - "$TOOLS" <<'PYEOF'
+  run $PYTHON - "$TOOLS" <<'PYEOF'
 import sys
 sys.path.insert(0, sys.argv[1])
 import find_port
@@ -215,11 +233,11 @@ PYEOF
   exit_ok   "chip names are converted to mcu names"
 
   group "install.py"
-  run python3 "$ROOT_DIR/install.py" --help
+  run $PYTHON "$ROOT_DIR/install.py" --help
   exit_ok   "the options are shown"
   has       "the options of the questions are listed" "--chips CHIPS +The cores"
   # Stops before anything is downloaded or created
-  run python3 "$ROOT_DIR/install.py" --use_defaults --root="$TEST_ROOT/install" --chips=esp8266,avr
+  run $PYTHON "$ROOT_DIR/install.py" --use_defaults --root="$TEST_ROOT/install" --chips=esp8266,avr
   exit_fail "an unknown chip is rejected"
   has       "the unknown chip is named" "Unknown chip: avr"
   if [ ! -e "$TEST_ROOT/install" ]; then pass "nothing is installed"; else fail "nothing is installed"; fi
@@ -287,7 +305,7 @@ build_case() {
 
   run "${mk[@]}" info
   exit_ok   "info"
-  has       "info shows the core location"       'ESP_ROOT: +/'
+  has       "info shows the core location"       'ESP_ROOT: +([A-Za-z]:)?/'
 
   run "${mk[@]}" help
   exit_ok   "help"
