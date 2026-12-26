@@ -21,11 +21,13 @@
 import argparse
 import hashlib
 import os
+import platform
 import re
 import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.request
 import zipfile
@@ -45,8 +47,24 @@ PY_MODULES = ["pyserial", "requests"]
 
 # Linux: required commands and the corresponding apt packages
 REQUIRED = {"git": "git", "make": "make"}
-# Linux: commands which are installed when possible, the build works without them
-OPTIONAL = {"ccache": "ccache"}
+# Linux and macOS: downloads for (system, machine), (name, sha256)
+CCACHE_URL = "https://github.com/ccache/ccache/releases/download/v4.14.4/"
+CCACHE_UNIX = {
+    ("Linux", "x86_64"): ("ccache-4.14.4-linux-x86_64-musl-static",
+                          "0bc8e7d2f7f23a9c31d824955d51e6b61eb4ffbe32ae2615696769d87c3a07a2"),
+    ("Linux", "aarch64"): ("ccache-4.14.4-linux-aarch64-musl-static",
+                           "9d0232495e07dc10ba498b33a3650db339b8970ed022f254af6d8270250be490"),
+    ("Darwin", "x86_64"): ("ccache-4.14.4-darwin", "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"),
+    ("Darwin", "arm64"): ("ccache-4.14.4-darwin", "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"),
+}
+# A Python of its own is downloaded when the one of the system is too old for get.py of the ESP32 core
+PYTHON_URL = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16+20261215-"
+PYTHON_UNIX = {
+    ("Linux", "x86_64"): ("x86_64-unknown-linux-gnu", "482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad"),
+    ("Linux", "aarch64"): ("aarch64-unknown-linux-gnu", "377068f63325422b75679c9c1b3f9a73d5630ea545b289cfe4bc6b969dfd1c20"),
+    ("Darwin", "x86_64"): ("x86_64-apple-darwin", "c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995"),
+    ("Darwin", "arm64"): ("aarch64-apple-darwin", "608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"),
+}
 # Windows: commands which must be part of the Git installation
 GIT_COMMANDS = ["sh", "sed", "awk", "find", "grep", "date", "cp", "rm", "mkdir", "touch"]
 # Windows: make and ccache are downloaded, (directory name, url, sha256)
@@ -57,6 +75,14 @@ MAKE_ZIP = ("https://github.com/xpack-dev-tools/windows-build-tools-xpack/releas
 CCACHE_NAME = "ccache-4.14.4-windows-x86_64"
 CCACHE_ZIP = (f"https://github.com/ccache/ccache/releases/download/v4.14.4/{CCACHE_NAME}.zip",
               "e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e")
+
+# macOS: runs get.py of a core with the root certificates of the certifi module
+GET_WITH_CERTS = """
+import ssl, certifi, runpy, sys
+ssl._create_default_https_context = lambda *a, **k: ssl.create_default_context(cafile=certifi.where())
+sys.argv = ["get.py"]
+runpy.run_path("get.py", run_name="__main__")
+"""
 
 #--------------------------------------------------------------------
 
@@ -115,9 +141,10 @@ def remove_dir(path):
 #--------------------------------------------------------------------
 
 def download(url, dst, sha256=None):
-    curl = os.path.join(os.environ.get("SystemRoot", ""), "System32", "curl.exe")
-    if WINDOWS and os.path.exists(curl):
-        # Python only knows the root certificates which Windows has already fetched
+    curl = os.path.join(os.environ.get("SystemRoot", ""), "System32", "curl.exe") if WINDOWS else shutil.which("curl")
+    if curl and os.path.exists(curl):
+        # Python only knows the root certificates which Windows has already fetched,
+        # and the Python of macOS has none
         if subprocess.run([curl, "-fsSL", "--retry", "3", "--connect-timeout", "60", "-o", dst, url]).returncode:
             error(f"Failed to download {url}")
     else:
@@ -144,6 +171,37 @@ def install_tools_windows():
         with zipfile.ZipFile(zip_name) as z:
             z.extractall(install_root, [item for item in z.namelist() if item.endswith("/" + exe)])
         os.remove(zip_name)
+
+#--------------------------------------------------------------------
+
+def install_tools_unix():
+    """Returns the Python to use and the directory of a downloaded ccache, if any"""
+    host = (platform.system(), platform.machine())
+    tar_name = os.path.join(install_root, "download.tar.gz")
+    ccache_dir = None
+    if not shutil.which("ccache"):
+        if host in CCACHE_UNIX:
+            name, sha256 = CCACHE_UNIX[host]
+            ccache_dir = os.path.join(install_root, name)
+            if not os.path.exists(os.path.join(ccache_dir, "ccache")):
+                info("  ccache")
+                download(f"{CCACHE_URL}{name}.tar.gz", tar_name, sha256)
+                with tarfile.open(tar_name) as t:
+                    t.extractall(install_root, [item for item in t.getmembers() if item.name == name + "/ccache"])
+                os.remove(tar_name)
+        else:
+            info("  Note: install ccache for faster builds")
+    python = sys.executable
+    if not hasattr(tarfile, "data_filter") and host in PYTHON_UNIX:
+        python = os.path.join(install_root, "python", "bin", "python3")
+        if not os.path.exists(python):
+            info("  Python, the one of the system is too old")
+            name, sha256 = PYTHON_UNIX[host]
+            download(f"{PYTHON_URL}{name}-install_only_stripped.tar.gz", tar_name, sha256)
+            with tarfile.open(tar_name) as t:
+                t.extractall(install_root)
+            os.remove(tar_name)
+    return python, ccache_dir
 
 #--------------------------------------------------------------------
 
@@ -186,7 +244,11 @@ def install_core(chip, version):
         "--recurse-submodules", "--shallow-submodules", f"https://github.com/{repo}.git", dst)
     info(f"  Compiler and tools for {chip}, this can take some time...")
     # The output is only shown when the command fails
-    run(py_exe, "get.py", cwd=os.path.join(dst, "tools"))
+    if sys.platform == "darwin":
+        # The Python of macOS has no root certificates, use the ones of the requests module
+        run(py_exe, "-c", GET_WITH_CERTS, cwd=os.path.join(dst, "tools"))
+    else:
+        run(py_exe, "get.py", cwd=os.path.join(dst, "tools"))
     # An interrupted installation would otherwise be taken as complete
     with open(os.path.join(dst, "tools", ".installed"), "w") as f:
         f.write(version + "\n")
@@ -197,11 +259,6 @@ def install_core(chip, version):
 def check_tools_linux():
     sudo = [] if os.geteuid() == 0 else ["sudo"]
     missing = [package for command, package in REQUIRED.items() if not shutil.which(command)]
-    optional = [package for command, package in OPTIONAL.items() if not shutil.which(command)]
-    if shutil.which("apt-get"):
-        missing += optional
-    elif optional:
-        info(f"  Note: install {' '.join(optional)} for faster builds")
     if missing:
         if not shutil.which("apt-get"):
             error(f"These commands must be installed first: {' '.join(missing)}")
@@ -211,7 +268,7 @@ def check_tools_linux():
         subprocess.run([*sudo, "apt-get", "-qq", "update"])
         if subprocess.run([*sudo, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-qq", "install", "-y", *missing]).returncode:
             error("Failed to install the required commands")
-    if shutil.which("id") and "dialout" not in run("id", "-nG").split() and os.path.exists("/dev"):
+    if sys.platform.startswith("linux") and shutil.which("id") and "dialout" not in run("id", "-nG").split():
         info("  Note: the user is not a member of the group dialout, which normally is required for")
         info("        access to the serial ports. Add it with: sudo usermod -a -G dialout $USER")
 
@@ -276,7 +333,8 @@ def add_to_path_windows(path):
 
 #--------------------------------------------------------------------
 
-def create_commands_linux(chips):
+def create_commands_linux(chips, ccache_dir):
+    path = f'PATH="{ccache_dir}:$PATH" ' if ccache_dir else ""
     for chip in chips:
         name = CORES[chip][1]
         dst = os.path.join(bin_dir, name)
@@ -286,7 +344,7 @@ def create_commands_linux(chips):
         with open(dst, "w", newline="\n") as f:
             f.write("#!/bin/sh\n"
                     f"# Generated by the install script of {ENV_NAME}\n"
-                    f'exec make -f "{os.path.join(src_dir, MK_NAME)}" ESP_ROOT="{os.path.join(install_root, chip)}"{chip_par} "$@"\n')
+                    f'{path}exec make -f "{os.path.join(src_dir, MK_NAME)}" ESP_ROOT="{os.path.join(install_root, chip)}"{chip_par} "$@"\n')
         os.chmod(dst, 0o755)
         other = shutil.which(name)
         if other and os.path.realpath(other) != os.path.realpath(dst):
@@ -337,14 +395,24 @@ start_time = time.time()
 info("Checking required system tools...")
 unix_dir = check_tools_windows() if WINDOWS else check_tools_linux()
 os.makedirs(install_root, exist_ok=True)
+base_python, ccache_dir = sys.executable, None
 if WINDOWS:
     install_tools_windows()
+else:
+    base_python, ccache_dir = install_tools_unix()
+if "esp32" in chips and base_python == sys.executable and not hasattr(tarfile, "data_filter"):
+    # Used by get.py of the ESP32 core. Available in Python 3.12 and in later updates of 3.8 to 3.11
+    error(f"The ESP32 core requires a later version of Python than this one, {sys.version.split()[0]}")
 
 info("Installing Python requirements...")
 py_env_dir = os.path.join(install_root, "python_env")
 py_bin_dir = os.path.join(py_env_dir, "Scripts" if WINDOWS else "bin")
 py_exe = os.path.join(py_bin_dir, "python.exe" if WINDOWS else "python3")
-run(sys.executable, "-m", "venv", py_env_dir)
+if base_python != sys.executable and os.path.exists(py_exe) and \
+   os.path.realpath(py_exe) != os.path.realpath(base_python):
+    # Created with the Python of the system
+    remove_dir(py_env_dir)
+run(base_python, "-m", "venv", py_env_dir)
 run(py_exe, "-m", "pip", "-qq", "install", *PY_MODULES)
 
 info(f"Downloading from GitHub into {install_root} ...")
@@ -358,7 +426,7 @@ if WINDOWS:
     create_commands_windows(chips, unix_dir)
     os.makedirs(os.path.join(install_root, "tmp"), exist_ok=True)
 else:
-    create_commands_linux(chips)
+    create_commands_linux(chips, ccache_dir)
 settings = [f"# {ENV_NAME} setup information, generated by the install script",
             f"INSTALL_ROOT = {mk_path(install_root)}",
             f"INSTALL_DEFAULT ?= {1 if use_default else 0}",

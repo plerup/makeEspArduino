@@ -23,7 +23,8 @@ history is available in the git log.
 - Install script, `install`, which clones the ESP8266 and/or ESP32 Arduino
   core with compilers and tools into a directory of its own, default
   `~/.makeEspArduino`, and creates the commands `espmake` and `espmake32`.
-  It also installs ccache
+  It works on Linux, macOS and Windows. ccache is downloaded when it is
+  missing, and a Python of its own when the one of the system is too old
 - The cores of the install script are used when `ESP_ROOT` is not specified.
   This is selected during the installation and can be changed with
   `INSTALL_DEFAULT`
@@ -44,6 +45,8 @@ history is available in the git log.
   a bug in esptool 5.3.1. The read is now repeated without the stub flasher
   of esptool when it fails. See the README for the chips where this does
   not help
+- The file system targets for ESP32 failed with make 3.81, which is the
+  version included in macOS
 - A missing `build_opt.h` in the sketch directory no longer depends on
   `/dev/null`
 - `obj_info` did not show files with a hyphen in the name, e.g.

@@ -424,15 +424,24 @@ $(CORE_OBJ_DIR)/%.S$(OBJ_EXT): $(CORE_DIR)/%.S $(ARDUINO_MK) | $(GEN_H_FILES)
 	@mkdir -p $(@D)
 	$(S_COM) $(S_EXTRA) $< -o $@
 
+# List of object files for an archive command: archive, files
+ifdef WINDOWS
+  # The shell of Git for Windows cuts command lines at about 8100 characters without
+  # an error. The names of the object files are therefore given in a file
+  obj_list = $(file >$(1).rsp,$(2))@$(1).rsp
+else
+  obj_list = $(2)
+endif
+
 $(CORE_LIB): $(CORE_OBJ)
 	@echo Creating core archive
 	rm -f $@
-	$(CORE_LIB_COM) $^
+	$(CORE_LIB_COM) $(call obj_list,$@,$^)
 
 $(USER_OBJ_LIB): $(USER_OBJ)
 	@echo Creating object archive
 	rm -f $@
-	$(LIB_COM) $@ $^
+	$(LIB_COM) $@ $(call obj_list,$@,$^)
 
 # Possible user-specific additional Make rules
 ifdef USER_RULES
@@ -593,7 +602,7 @@ lib: $(LIB_OUT_FILE)
 $(LIB_OUT_FILE): $(filter-out $(BUILD_DIR)/$(MAIN_NAME).cpp$(OBJ_EXT),$(USER_OBJ))
 	@echo Building library $(LIB_OUT_FILE)
 	rm -f $(LIB_OUT_FILE)
-	$(LIB_COM) $(LIB_OUT_FILE) $^
+	$(LIB_COM) $(LIB_OUT_FILE) $(call obj_list,$@,$^)
 
 # Miscellaneous operations
 clean:

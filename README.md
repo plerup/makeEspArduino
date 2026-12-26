@@ -33,9 +33,8 @@ makeEspArduino supports:
 
 ## Contents
 
-- [Environment modes](#environment-modes)
-- [Requirements](#requirements)
-- [Quick start](#quick-start)
+- [Installation](#installation)
+- [Using other ESP Arduino installations](#using-other-esp-arduino-installations)
 - [Getting help](#getting-help)
 - [Building projects](#building-projects)
 - [Selecting the target](#selecting-the-target)
@@ -62,90 +61,13 @@ makeEspArduino supports:
 - [Release notes](#release-notes)
 - [Testing](#testing)
 
-## Environment modes
+## Installation
 
-There are two ways to provide the ESP Arduino core.
-
-### Arduino package installation
-
-If `ESP_ROOT` is **not** specified, makeEspArduino uses an ESP8266 or
-ESP32 core installed through the Arduino package system.
-
-`arduino-cli` is required in this mode. It is used as the authoritative
-resolver for:
-
--   the installed platform location
--   the selected board and its default menu settings
--   compiler and SDK locations
--   esptool and other package-managed tools
--   Arduino build and upload properties
-
-This avoids depending on the internal directory structure used by
-Arduino Boards Manager.
-
-The actual compilation and dependency handling are still performed by
-makeEspArduino; Arduino CLI is used for configuration and package
-resolution.
-
-### Git checkout
-
-If `ESP_ROOT` is specified, it must point to an ESP8266 Arduino or
-Arduino-ESP32 git checkout.
-
-For example:
-
-``` sh
-make -f makeEspArduino.mk ESP_ROOT=~/esp8266 ...
-```
-
-or:
-
-``` sh
-make -f makeEspArduino.mk ESP_ROOT=~/esp32 CHIP=esp32 ...
-```
-
-In this mode the selected checkout is used directly. This is useful when
-a project needs strict control over the framework version, uses the
-framework as a git submodule, or builds against an unreleased
-development branch.
-
-The required compiler and tools must have been installed using the setup
-procedure provided by the corresponding upstream repository.
-
-## Requirements
-
-The basic host requirements are:
-
--   GNU Make
--   Python 3
--   [pyserial](https://pyserial.readthedocs.io/)
--   the tools required by the selected ESP Arduino core
-
-For an Arduino package installation, `arduino-cli` is also required.
-
-pyserial is used for USB serial-port discovery and the built-in serial monitor. It can normally be installed with:
-
-``` sh
-python3 -m pip install pyserial
-```
-
-Clone makeEspArduino with:
+Clone makeEspArduino and run its install script:
 
 ``` sh
 git clone https://github.com/plerup/makeEspArduino.git
 cd makeEspArduino
-```
-
-## Quick start
-
-### Using the install script
-
-The simplest way to get a complete environment is the install script. It
-clones the ESP8266 and/or ESP32 Arduino core from GitHub, installs their
-compilers and tools, creates a Python environment with pyserial, and creates
-the commands `espmake` and `espmake32`:
-
-``` sh
 ./install
 ```
 
@@ -154,6 +76,13 @@ On Windows the script is started in a command window with:
 ``` bat
 install.cmd
 ```
+
+The script works on Linux, macOS and Windows and sets up everything which is
+needed. It clones the ESP8266 and/or ESP32 Arduino core from GitHub, installs
+their compilers and tools, creates a Python environment with pyserial, and
+creates the commands `espmake` and `espmake32`. ccache is downloaded when it
+is missing, and also a Python of its own when the one of the system is too
+old for the ESP32 core. On Windows, make is downloaded as well.
 
 Everything is placed in one directory, by default `~/.makeEspArduino`, so
 nothing else on the system is changed and the installation is removed by
@@ -184,50 +113,79 @@ espmake DEMO=1 flash
 espmake32 DEMO=1 flash
 ```
 
-On Linux the commands are placed in `~/.local/bin`. On Windows they are
-placed in the directory `bin` of the installation, which is added to the
-path of the user. See [Windows](#windows) for more information.
+For a specific board, set `BOARD` to its Arduino board identifier. The
+available identifiers are shown by `list_boards`:
 
-### Using an Arduino package installation
+``` sh
+espmake32 BOARD=XIAO_ESP32C6 DEMO=1 flash
+espmake32 list_boards
+```
 
-Install the desired core using Arduino IDE Boards Manager or Arduino
-CLI. For example:
+On Linux and macOS the commands are placed in `~/.local/bin`. On Windows
+they are placed in the directory `bin` of the installation, which is added
+to the path of the user. See [Windows](#windows) for more information.
+
+## Using other ESP Arduino installations
+
+The install script is the recommended way, but makeEspArduino can also
+build with a core which has been installed in another way. The core to
+use is selected like this:
+
+1.  If `ESP_ROOT` is specified, it is the directory of a git checkout of
+    the core. The commands `espmake` and `espmake32` do this for the cores
+    of the install script.
+2.  Otherwise the core of the install script is used, when the makefile
+    is called directly and the script has been run with the default answer
+    to its last question.
+3.  Otherwise an Arduino package installation is used. This can be
+    forced with `INSTALL_DEFAULT=0`.
+
+The `info` target shows which core a build uses.
+
+Without the install script these are required on the host: GNU Make,
+Python 3 and [pyserial](https://pyserial.readthedocs.io/)
+(`python3 -m pip install pyserial`).
+
+### Arduino package installation
+
+In this mode makeEspArduino uses an ESP8266 or ESP32 core installed
+through the Arduino package system, with Arduino IDE Boards Manager or
+Arduino CLI. For example:
 
 ``` sh
 arduino-cli core install esp8266:esp8266
-```
-
-or:
-
-``` sh
 arduino-cli core install esp32:esp32
 ```
 
-Build and flash the demo for ESP8266:
+`arduino-cli` is required in this mode. It is used as the authoritative
+resolver for:
+
+-   the installed platform location
+-   the selected board and its default menu settings
+-   compiler and SDK locations
+-   esptool and other package-managed tools
+-   Arduino build and upload properties
+
+This avoids depending on the internal directory structure used by
+Arduino Boards Manager. The actual compilation and dependency handling
+are still performed by makeEspArduino.
+
+Build and flash the demo for ESP8266 and for ESP32:
 
 ``` sh
 make -f makeEspArduino.mk DEMO=1 flash
-```
-
-For ESP32:
-
-``` sh
 make -f makeEspArduino.mk CHIP=esp32 DEMO=1 flash
 ```
 
-For a specific board, set `BOARD` to its Arduino board identifier:
+### Git checkout
 
-``` sh
-make -f makeEspArduino.mk CHIP=esp32 BOARD=XIAO_ESP32C6 DEMO=1 flash
-```
+`ESP_ROOT` points to an ESP8266 Arduino or Arduino-ESP32 git checkout,
+which is then used directly. This is useful when a project needs strict
+control over the framework version, uses the framework as a git
+submodule, or builds against an unreleased development branch.
 
-Available board identifiers can be displayed with:
-
-``` sh
-make -f makeEspArduino.mk CHIP=esp32 list_boards
-```
-
-### Using an ESP8266 git checkout
+The compiler and tools must have been installed with the procedure of
+the upstream repository. For ESP8266:
 
 ``` sh
 git clone https://github.com/esp8266/Arduino.git ~/esp8266
@@ -237,17 +195,7 @@ cd tools
 python3 get.py
 ```
 
-Then build with:
-
-``` sh
-cd ~/makeEspArduino
-make -f makeEspArduino.mk ESP_ROOT=~/esp8266 DEMO=1 flash
-```
-
-When changing tags or branches, rerun the upstream tool installation
-procedure if required by that version.
-
-### Using an ESP32 git checkout
+and for ESP32:
 
 ``` sh
 git clone https://github.com/espressif/arduino-esp32.git ~/esp32
@@ -257,15 +205,16 @@ cd tools
 python3 get.py
 ```
 
-Then:
+Then build with:
 
 ``` sh
-cd ~/makeEspArduino
+make -f makeEspArduino.mk ESP_ROOT=~/esp8266 DEMO=1 flash
 make -f makeEspArduino.mk ESP_ROOT=~/esp32 CHIP=esp32 DEMO=1 flash
 ```
 
-Always follow the tool-installation instructions for the particular
-upstream core version; these procedures may change between releases.
+Always follow the tool installation instructions of the particular
+core version, these procedures may change between releases. Rerun
+them when changing tags or branches.
 
 ## Getting help
 
@@ -948,8 +897,8 @@ The **run** target performs a combined flash and monitor operation.
 ### Using ccache
 
 If you want to speed up your builds with makeEspArduino you can install
-ccache on your system, https://ccache.dev/. The install script installs
-it, on Linux only when `apt-get` is available.
+ccache on your system, https://ccache.dev/. The install script downloads
+it into the installation directory when it is not already available.
 
 Once installed makeEspArduino will automatically use it during the build
 by preceding all C and C++ compilation commands with ccache.

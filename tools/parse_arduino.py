@@ -393,8 +393,9 @@ elif is_set(vars["build.partitions"]):
     out("COMMA=,")
     # Keep these recursive so partition parsing only happens when an FS target
     # actually needs the values. Dollar signs are doubled for GNU Make so awk
-    # receives its own field references ($2 and $3).
-    out("FS_SPEC=$(subst $(COMMA), ,$(shell awk -F, '/^[[:space:]]*#/ {next} "
+    # receives its own field references ($2 and $3). The comment character is given
+    # as an octal code, as make 3.81 takes a "#" as the start of a comment here.
+    out("FS_SPEC=$(subst $(COMMA), ,$(shell awk -F, '/^[[:space:]]*\\043/ {next} "
         '{gsub(/[[:space:]]/,"",$$2); gsub(/[[:space:]]/,"",$$3); '
         'if ($$2 == "data" && $$3 == "spiffs") {print; exit}}\' $(PART_FILE)))')
     out("FS_START=$(word 4,$(FS_SPEC))")

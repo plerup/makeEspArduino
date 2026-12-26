@@ -69,9 +69,10 @@ called while make is parsing is stuck.
   - `platform.txt` has `.windows` variants written for `cmd`. `parse_arduino.py` uses
     the general (shell) variants of the hooks instead and converts backslashes.
   - `install.cmd` must have CRLF line endings, everything else LF (`.gitattributes`).
-  - The Git `sh` is said to cut command lines from make at about 8100 characters
-    without an error. Not seen here so far, but suspect it when a long link or archive
-    command misbehaves.
+  - The Git `sh` cuts command lines from make at about 8100 characters without an
+    error. The archive commands get their object files via a file for that reason
+    (`obj_list`). Suspect this limit when another long command misbehaves; whether it
+    is reached depends on the length of the build path.
 - Helpers are Python and use only the standard library plus pyserial. Perl is no longer
   used. Their output must not depend on the system: write LF line endings and paths
   with forward slashes.
