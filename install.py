@@ -311,7 +311,10 @@ def create_commands_windows(chips, unix_dir):
         chip_par = "" if chip == "esp8266" else f" CHIP={chip}"
         esp_root = mk_path(os.path.join(install_root, chip))
         # The path must only be changed for make, the escaped characters are for the inner cmd
-        text = f'{no_batch}cmd /d /s /c "set "PATH={path}^"^&^& make -f {mk_file} ESP_ROOT={esp_root}{chip_par} %*"'
+        # The name of the command is used when Visual Studio Code is set up for building
+        cmd_file = mk_path(os.path.join(bin_dir, CORES[chip][1] + ".cmd"))
+        text = f'{no_batch}cmd /d /s /c "set "PATH={path}^"^&^& set ^"MKESP_COMMAND={cmd_file}^"^&^& ' \
+               f'make -f {mk_file} ESP_ROOT={esp_root}{chip_par} %*"'
         # cmd reads the files with the OEM code page
         with open(os.path.join(bin_dir, CORES[chip][1] + ".cmd"), "w", newline="\r\n", encoding="oem") as f:
             f.write(f"@echo off\n{text}\n")

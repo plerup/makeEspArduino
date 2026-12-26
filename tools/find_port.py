@@ -79,6 +79,13 @@ def main():
     if not ports:
         return
     args = sys.argv[1:]
+    if args[:1] == ["--serial"]:
+        # Serial number of the given port when it is the built in USB of an ESP32 chip,
+        # used for selecting the same device for JTAG
+        for port in ports:
+            if port.device in args[1:] and port.vid == ESPRESSIF_VID and port.serial_number:
+                print(port.serial_number)
+        return
     if len(ports) == 1 or len(args) < 4 or args[0] != "--probe":
         print(ports[0].device)
         return

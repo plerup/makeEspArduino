@@ -305,6 +305,15 @@ for key in list(vars):
 upload_pattern_has_args = re.search(r"\{(?:tools\.esptool\.)?upload\.pattern_args\}",
                                     vars["tools.esptool.upload.pattern"])
 
+# The optimization flags of the ESP32 core have a variant for debugging
+opt_debug = vars["compiler.optimization_flags.debug"]
+if is_set(opt_debug):
+    # Macro debug information (-g3) makes the gdb for RISC-V need more than ten
+    # seconds for each source file it enters, the normal level is kept
+    opt_debug = " ".join(f for f in opt_debug.split() if f != "-g3")
+    out("COMP_OPT_FLAGS ?= $(if $(filter 1,$(DEBUG_BUILD)),%s,%s)" % (opt_debug, vars["compiler.optimization_flags"]))
+    vars["compiler.optimization_flags"] = "$(COMP_OPT_FLAGS)"
+
 vars["compiler.cpreprocessor.flags"] += " $(C_PRE_PROC_FLAGS)"
 vars["build.extra_flags"] += " $(BUILD_EXTRA_FLAGS)"
 # Expand all variables
@@ -329,6 +338,14 @@ for key in sorted(vars):
     val = re.sub(r" -o\s+$", "", val, count=1, flags=A)
     vars[key] = quoted_define.sub(r'\1\\"\2\\"', val)
 def_var("compiler.warning_flags", "COMP_WARNINGS")
+
+# Debugging with gdb and OpenOCD, this is only defined by the ESP32 core
+if is_set(vars["debug.server.openocd.path"]):
+    out("# Debugging")
+    out("GDB_FILE ?= %s%s-gdb" % (vars["debug.toolchain.path"], vars["debug.toolchain.prefix"]))
+    out("OPENOCD_FILE ?= %s" % vars["debug.server.openocd.path"])
+    out("OPENOCD_SCRIPTS ?= %s" % vars["debug.server.openocd.scripts_dir"])
+    out("OPENOCD_CFG ?= %s" % vars["debug.server.openocd.scripts.0"])
 
 # Print the makefile content
 out("MCU = %s" % vars["build.mcu"])

@@ -3,7 +3,7 @@
 [![Test](https://github.com/plerup/makeEspArduino/actions/workflows/test.yml/badge.svg)](https://github.com/plerup/makeEspArduino/actions/workflows/test.yml)
 
 A Makefile-based build system for ESP8266 and ESP32 Arduino projects,
-for Linux, Windows, macOS and OpenBSD.
+for Linux, Windows and macOS.
 
 makeEspArduino provides a command-line build environment for the
 [ESP8266 Arduino core](https://github.com/esp8266/Arduino) and
@@ -53,6 +53,7 @@ makeEspArduino supports:
 - [User defined make rules](#user-defined-make-rules)
 - [Setting used version of ESP Arduino](#setting-used-version-of-esp-arduino)
 - [Using Visual Studio Code](#using-visual-studio-code)
+- [Debugging](#debugging)
 - [Crash analysis](#crash-analysis)
 - [Compiler preprocessor](#compiler-preprocessor)
 - [Memory usage analysis](#memory-usage-analysis)
@@ -145,6 +146,11 @@ made in it are lost.
 The first build after an update can be a full rebuild.
 
 ## Using other ESP Arduino installations
+
+Other systems than Linux, macOS and Windows have to be set up this way, as
+the install script is not available for them. There are settings for
+OpenBSD in `os/OpenBSD.mk`. They were contributed in 2021 and have not been
+tested with later versions of makeEspArduino.
 
 The install script is the recommended way, but makeEspArduino can also
 build with a core which has been installed in another way. The core to
@@ -453,6 +459,8 @@ in the sections further down.
 | `LD_EXTRA` | | Additional parameters for the link command |
 | `<file name>_CFLAGS` | | Additional compile parameters for one source file |
 | `COMP_WARNINGS` | Board | Compilation warning options |
+| `DEBUG_BUILD` | | ESP32: set to 1 to compile with the optimization for debugging of the core (`-Og`, without its `-g3`, which makes gdb very slow for RISC-V chips) |
+| `COMP_OPT_FLAGS` | Core | ESP32: optimization options of the compilation |
 | `BUILD_THREADS` | Number of CPU cores | Number of parallel build threads |
 | `USE_CCACHE` | 1 when ccache is installed | Set to 0 to disable the use of ccache |
 | `USE_PREBUILD` | 1 for ESP32 | Run the prebuild commands of the core |
@@ -525,12 +533,22 @@ in the sections further down.
 | `VS_CODE_DIR` | Found automatically | Directory for the Visual Studio Code configuration |
 | `VSCODE_INC_EXTRA` | | Additional include directories for Visual Studio Code |
 | `VSCODE_PROJ_NAME` | Found automatically | Visual Studio Code workspace file to open |
+| `VSCODE_MAKE_COM` | The make command in use | Make command of the tasks in Visual Studio Code |
+| `VSCODE_MAKE_PAR` | Variables of the command line | Make parameters of the tasks in Visual Studio Code |
+| `GDB_PORT` | `3333` | Port of OpenOCD which gdb connects to |
+| `GDB_INIT` | Connect, reset and stop at `setup` | Start parameters for gdb |
+| `OPENOCD_CFG` | Core, per chip | Configuration script for OpenOCD |
+| `OPENOCD_SERIAL` | Device of the upload port | Serial number of the JTAG device to use |
+| `OPENOCD_RTOS` | `hwthread` | What OpenOCD shows as threads: the CPU cores (`hwthread`) or the tasks (`FreeRTOS`) |
+| `OPENOCD_ATTACH` | Restart the program | OpenOCD parameters for what is done when gdb connects |
+| `OPENOCD_DETACH` | Continue the program and end OpenOCD | The same for when gdb disconnects, used by `debug_server` |
 
 ### Command overrides
 
 These variables hold complete commands or paths and are normally not
 changed: `ESPTOOL`, `ESPTOOL_ALT`, `ESPTOOL_BASE`, `ESPTOOL_COM`, `MONITOR_COM`,
-`OTA_TOOL`, `HTTP_TOOL`, `MAIN_EXE`, `OS_NAME` and `CMD_LINE`.
+`OTA_TOOL`, `HTTP_TOOL`, `MAIN_EXE`, `OS_NAME`, `CMD_LINE`, `GDB_FILE`,
+`GDB_COM`, `OPENOCD_FILE`, `OPENOCD_SCRIPTS` and `OPENOCD_COM`.
 
 ## Shortcut commands
 
@@ -992,29 +1010,120 @@ Example:
 ## Using Visual Studio Code
 
 Visual Studio Code is a great editor which can be used together with
-makeEspArduino. The makefile contains a rule named "vscode". When
-invoked it will generate a config file for the C/C++ addin. This will
-contain all the required definitions for the IntelliSense function. The
-information is based on the parameters of the c/c++ compilation command.
+makeEspArduino. The rule `vscode` generates the configuration for a sketch
+and then starts Visual Studio Code, when it is available in the path:
 
-It will also generate contents in the "tasks" configuration file which
-enables building with makeEspArduino from within the editor. This is
-convenient for stepping through compilation errors for instance.
+    espmake vscode
 
-The configuration files will have settings with the name of the main
-sketch.
+These things are added to the configuration, with the name of the main
+sketch:
 
-The workspace directory for the settings files will be ".vscode" and
-this can either be automatically detected by makeEspArduino or be
-specified via the variable **VS_CODE_DIR**. Automatic here means
-checking the parent directories of the sketch for a config directory and
-if doesn't exist then the sketch directory itself will be used and
-created if not found. If an existing project file (\*.code-workspace) is
-found in that directory it will be used as input for the launch of VS
-Code.
+-   **An IntelliSense configuration** for the C/C++ extension, in
+    `c_cpp_properties.json`. It contains the include directories, the
+    defines and the compiler of the build, taken from the parameters of the
+    C++ compilation command. Select it with the command
+    "C/C++: Select a Configuration..." or by clicking on the configuration
+    name in the status bar.
+-   **A debug configuration**, in `launch.json`, for ESP32. See
+    [Debugging](#debugging).
+-   **Tasks**, in `tasks.json`, for build, clean and flash. They are named
+    as the sketch, with " clean" and " flash" added for the latter two.
+    Run the build task with "Terminal" -\> "Run Build
+    Task..." (Ctrl+Shift+B) and select the name of the sketch. It builds
+    with makeEspArduino in the directory where `vscode` was run, and the
+    compilation errors are listed in the "Problems" view, where a click on
+    an error opens the source file at that line.
 
-After generating the configuration files makeEspArduino will launch
-Visual Studio (if available in the path)
+The task runs make with the same makefile, `ESP_ROOT` and command line
+variables, such as `BOARD`, as when `vscode` was run. Run `vscode` again
+with other variables to change them.
+
+Running `vscode` again for the same sketch replaces its entries and
+leaves the other ones in the files as they are. A build task which has
+been made the default one in the editor remains so.
+
+The configuration files are placed in a directory named `.vscode`. Its
+location is found automatically or is specified with the variable
+`VS_CODE_DIR`. Automatically means that the parent directories of the
+sketch are searched for an existing `.vscode` directory. When there is
+none, it is created in the sketch directory. When there is a project file
+(`*.code-workspace`) in the found directory, Visual Studio Code is started
+with that one. `VSCODE_PROJ_NAME` specifies another project file and
+`VSCODE_INC_EXTRA` adds include directories to the IntelliSense
+configuration.
+
+## Debugging
+
+ESP32 projects can be debugged with gdb via JTAG. The ESP32 Arduino core
+includes the required tools, gdb and OpenOCD, and makeEspArduino uses the
+settings of the core for the chip of the selected board. ESP8266 is not
+supported.
+
+The chips with built in USB, such as ESP32-S3, C3, C5 and C6, have JTAG on
+that USB connection, which means that nothing but the USB cable is needed
+for a board which uses it. The original ESP32 requires an external JTAG
+adapter connected to GPIO 12 to 15. The default OpenOCD script of the core
+is then for the adapter of the ESP-WROVER-KIT; specify the script of
+another adapter with `OPENOCD_CFG`.
+
+On Linux the user must have access to the USB device. This is normally
+done with the udev rules file of OpenOCD, `60-openocd.rules`, which is
+found in the `share/openocd/contrib` directory of the tool.
+
+On Windows the JTAG part of the built in USB needs the driver of Espressif.
+The driver which Windows selects by itself, and the WinUSB driver of Zadig,
+do not work: OpenOCD then stops with `LIBUSB_ERROR_NOT_FOUND`. Download the
+driver with the `idf-env` tool of Espressif
+(<https://dl.espressif.com/dl/idf-env/idf-env.exe>) and install it from a
+command window started as administrator, with the board connected:
+
+    idf-env.exe driver install --espressif
+    pnputil /add-driver %USERPROFILE%\.espressif\tools\idf-driver\idf-driver-esp32-usb-jtag-2021-07-15\USB_JTAG_debug_unit.inf /install
+
+Accept the question from Windows about installing the software and then
+reconnect the board. The serial port of the board is not affected.
+
+The number of breakpoints is limited by the chip. On an ESP32-C5 stepping
+stops working, and the program runs on to the next breakpoint, when more
+than one breakpoint is set. Remove breakpoints which are not needed.
+
+Build and flash with `DEBUG_BUILD=1`. The code is then compiled with the
+optimization for debugging of the core, as it is otherwise hard to follow
+in the debugger:
+
+    espmake32 BOARD=XIAO_ESP32S3 DEBUG_BUILD=1 flash
+
+**In Visual Studio Code**, with the C/C++ extension, run `vscode` with the
+same variables and then start debugging with F5 (select the configuration
+with the name of the sketch in the "Run and Debug" view):
+
+    espmake32 BOARD=XIAO_ESP32S3 DEBUG_BUILD=1 vscode
+
+Each session starts with a task named "<sketch> debug". It builds the
+project when a source file has changed, flashes the board when the build
+is newer than what was last flashed, and then starts OpenOCD. The program
+is restarted and stops at `setup`. OpenOCD ends together with the session. Breakpoints, single stepping and
+inspection of variables are then available. The chips have few hardware
+breakpoints, two for ESP32 and ESP32-S3. An OpenOCD which is still running
+from somewhere else must be stopped first, the task otherwise fails with
+"Address already in use".
+
+**From the command line**, use two terminals:
+
+    espmake32 BOARD=XIAO_ESP32S3 DEBUG_BUILD=1 openocd
+    espmake32 BOARD=XIAO_ESP32S3 DEBUG_BUILD=1 gdb
+
+`gdb` connects to OpenOCD, which restarts the program, and sets a
+breakpoint at `setup`. Enter `c` to run to that point.
+
+The threads shown in the debugger are the CPU cores of the chip. The
+sketch normally runs on the last core. `OPENOCD_RTOS=FreeRTOS` shows the
+tasks of FreeRTOS as threads instead, but the first stop after OpenOCD has
+been started is then reported in the wrong thread.
+
+With several boards connected, OpenOCD uses the one of the upload port
+when that is the built in USB of the chip. The serial monitor can be used
+at the same time as the debugger.
 
 ## Crash analysis
 

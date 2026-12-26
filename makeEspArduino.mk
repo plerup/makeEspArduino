@@ -78,7 +78,7 @@ PYTHON ?= python3
 # type of the selected board. This resets the probed boards and can be
 # disabled with PROBE_PORT=0.
 # The search is only done when the port is actually needed, and then only once.
-PROBE_PORT_GOALS = upload flash upload_fs flash_fs run dump_flash dump_fs restore_flash erase_flash
+PROBE_PORT_GOALS = upload flash upload_fs flash_fs run dump_flash dump_fs restore_flash erase_flash openocd build_flash debug_server
 PROBE_PORT ?= $(if $(filter $(PROBE_PORT_GOALS),$(GOALS)),1,0)
 FIND_UPLOAD_PORT = $(shell $(PYTHON) $(__TOOLS_DIR)/find_port.py $(if $(filter 1,$(PROBE_PORT)),--probe $(MCU) $(ESPTOOL_READ_MAC) $(ESPTOOL_BASE)))
 UPLOAD_PORT ?= $(eval UPLOAD_PORT := $(FIND_UPLOAD_PORT))$(UPLOAD_PORT)
@@ -307,7 +307,7 @@ ifeq ($(IGNORE_STATE),)
   STATE_INF := $(sort $(foreach par,$(CMD_LINE),$(if $(findstring =,$(par)),$(par),))) \
                $(SRC_GIT_VERSION) $(ESP_ARDUINO_VERSION)
   # Ignore changes of port, speed and dump parameters, they don't affect the build
-  STATE_INF := $(filter-out UPLOAD_% PROBE_PORT=% FLASH_FILE=% DUMP_% FS_DUMP_% ESPTOOL_ALT=%,$(STATE_INF))
+  STATE_INF := $(filter-out UPLOAD_% PROBE_PORT=% FLASH_FILE=% DUMP_% FS_DUMP_% ESPTOOL_ALT=% GDB_% OPENOCD_% VS_CODE_DIR=% VSCODE_%,$(STATE_INF))
   PREV_STATE_INF := $(if $(wildcard $(STATE_LOG)),$(shell cat $(STATE_LOG)),$(STATE_INF))
   ifneq ($(PREV_STATE_INF),$(STATE_INF))
     $(info * Build state has changed, doing a full rebuild *)
@@ -487,6 +487,15 @@ CHECK_PORT = $(if $(UPLOAD_PORT),\
 upload flash: all
 	$(CHECK_PORT)
 	$(UPLOAD_COM)
+	@touch $(LAST_FLASH)
+
+# Build, and flash when the build is later than what was last flashed from this build directory
+LAST_FLASH = $(BUILD_DIR)/last_flash
+flash_needed = $(shell { [ ! -f "$(LAST_FLASH)" ] || [ "$(MAIN_EXE)" -nt "$(LAST_FLASH)" ]; } && echo 1)
+build_flash: all
+	$(if $(flash_needed),$(CHECK_PORT),@echo "- The current build has already been flashed")
+	$(if $(flash_needed),$(UPLOAD_COM))
+	$(if $(flash_needed),@touch $(LAST_FLASH))
 
 ota: all
 ifeq ($(OTA_ADDR),)
@@ -655,8 +664,47 @@ ifeq ($(CHIP),esp32)
 else
   _SCRIPT = espmake
 endif
+# The variables of the command line are also used when building from the editor.
+# On Windows make can only be started via the command of the install script.
+VSCODE_MAKE_COM ?= $(if $(MKESP_COMMAND),$(MKESP_COMMAND),$(_MAKE_COM))
+VSCODE_MAKE_PAR ?= $(strip $(filter-out ESP_ROOT=% CHIP=% VS_CODE_DIR=% VSCODE_%,$(CMD_LINE)))
 vscode: $(ARDUINO_MK)
-	$(PYTHON) $(__TOOLS_DIR)/vscode.py -n $(MAIN_NAME) -m "$(_MAKE_COM)" -w "$(VS_CODE_DIR)" -i "$(VSCODE_INC_EXTRA)" -p "$(VSCODE_PROJ_NAME)" $(CPP_COM)
+	$(PYTHON) $(__TOOLS_DIR)/vscode.py -n $(MAIN_NAME) -m "$(VSCODE_MAKE_COM) $(VSCODE_MAKE_PAR)" -w "$(VS_CODE_DIR)" -i "$(VSCODE_INC_EXTRA)" -p "$(VSCODE_PROJ_NAME)" \
+	  $(if $(OPENOCD_FILE),-g "$(GDB_FILE)" -e "$(MAIN_ELF)" -r "$(GDB_PORT)") $(CPP_COM)
+
+# Debugging with gdb and OpenOCD via JTAG, for ESP32 only. The commands are defined by the core.
+# Build and flash with DEBUG_BUILD=1 to get code which is suitable for debugging.
+MAIN_ELF = $(BUILD_DIR)/$(MAIN_NAME).elf
+GDB_PORT ?= 3333
+# With several boards connected, the one of the upload port is selected when it has JTAG via USB
+OPENOCD_SERIAL ?= $(shell $(PYTHON) $(__TOOLS_DIR)/find_port.py --serial $(UPLOAD_PORT))
+# The program is restarted and halted by OpenOCD when gdb connects. A reset from gdb after
+# the connection changes the threads, and that is not handled by the debugger of VS Code.
+# The handler of the OpenOCD scripts must be kept, it masks interrupts when stepping among other things
+OPENOCD_ATTACH ?= -c "foreach t [target names] { \$$t configure -event gdb-attach [concat [\$$t cget -event gdb-attach] {; reset halt}] }"
+# The CPU cores are shown as the threads. With the tasks of FreeRTOS as threads (OPENOCD_RTOS=FreeRTOS),
+# the first stop after the start of OpenOCD is reported for the wrong thread.
+OPENOCD_RTOS ?= hwthread
+OPENOCD_COM ?= $(OPENOCD_FILE) -s $(OPENOCD_SCRIPTS) $(if $(OPENOCD_RTOS),-c "set ESP_RTOS $(OPENOCD_RTOS)") -f $(OPENOCD_CFG) $(if $(OPENOCD_SERIAL),-c "adapter serial $(OPENOCD_SERIAL)") $(OPENOCD_ATTACH)
+GDB_INIT ?= -ex "target remote :$(GDB_PORT)" $(if $(findstring xtensa,$(GDB_FILE)),-ex "set remote hardware-watchpoint-limit 2") \
+  -ex "maintenance flush register-cache" -ex "thb setup"
+GDB_COM ?= $(GDB_FILE) $(GDB_INIT) $(MAIN_ELF)
+check_debug = $(if $(OPENOCD_FILE),,$(error Debugging is not available for this chip or version of the core))
+
+openocd: $(ARDUINO_MK)
+	$(call check_debug)
+	$(OPENOCD_COM)
+
+# What the debugging in Visual Studio Code starts for each session: build, flash when
+# required and then OpenOCD, which here ends when gdb disconnects.
+OPENOCD_DETACH ?= -c "foreach t [target names] { \$$t configure -event gdb-detach { catch { resume }; shutdown } }"
+debug_server: build_flash
+	$(call check_debug)
+	$(OPENOCD_COM) $(OPENOCD_DETACH)
+
+gdb: all
+	$(call check_debug)
+	$(GDB_COM)
 
 # Create a shortcut command for running this file
 .PHONY: install
@@ -716,6 +764,7 @@ help: $(ARDUINO_MK)
 	@echo "  clean                Remove all intermediate build files"
 	@echo "  lib                  Build a library with all involved object files"
 	@echo "  flash                Build and flash the project application"
+	@echo "  build_flash          Build, and flash only when the build has changed"
 	@echo "  flash_fs             Build and flash the file system (when applicable)"
 	@echo "  ota                  Build and flash via OTA"
 	@echo "                         Params: OTA_ADDR, OTA_HPORT, OTA_PORT and OTA_PWD"
@@ -735,6 +784,9 @@ help: $(ARDUINO_MK)
 	@echo "                         specified with REQ_GIT_VERSION"
 	@echo "  install              Create the commands \"espmake\" and \"espmake32\""
 	@echo "  vscode               Create config file for Visual Studio Code and launch"
+	@echo "  openocd              Start OpenOCD for debugging via JTAG (ESP32)"
+	@echo "  gdb                  Start gdb and connect to OpenOCD (ESP32)"
+	@echo "                         Build and flash with DEBUG_BUILD=1 for debugging"
 	@echo "  ram_usage            Show global variables RAM usage"
 	@echo "  obj_info             Show memory usage per object file"
 	@echo "  monitor              Start serial monitor on the upload port"

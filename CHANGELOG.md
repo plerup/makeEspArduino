@@ -16,8 +16,19 @@ history is available in the git log.
 - Cygwin is no longer supported on Windows. Use the native Windows support
   via `install.cmd` instead
 
+- The build task which `vscode` creates for Visual Studio Code now includes
+  the variables of the command line, such as `BOARD`
+
 ### Added
 
+- Debugging of ESP32 projects with gdb and OpenOCD via JTAG, using the
+  tools and settings of the ESP32 Arduino core. `vscode` creates a debug
+  configuration for Visual Studio Code, and the new targets `openocd` and
+  `gdb` are for debugging from the command line. `DEBUG_BUILD=1` compiles
+  with the optimization for debugging
+- `build_flash` target, which builds and then only flashes when the build
+  is later than what was last flashed
+- `vscode` also creates tasks for clean and flash
 - Native Windows support, with a native make and the shell of Git for
   Windows. `install.cmd` installs everything which is required
 - Install script, `install`, which clones the ESP8266 and/or ESP32 Arduino

@@ -134,6 +134,11 @@ script_tests() {
   has       "board properties are used"                 '^MCU = testmcu$'
   has       "extra flags are appended"                  '^C_COM=.* -DEXTRA \$\(BUILD_EXTRA_FLAGS\) '
   has_not   "no unexpanded property is left"            '^[A-Z_]+ *\??=.*\{[a-z_.]+\}'
+  has       "optimization has a debug variant"          '^COMP_OPT_FLAGS \?= \$\(if \$\(filter 1,\$\(DEBUG_BUILD\)\),-Og,-Os\)$'
+  has       "optimization flags are a make variable"    '^CPP_COM=.* \$\(COMP_OPT_FLAGS\) '
+  has       "gdb is found via a nested property"        '^GDB_FILE \?= .*/core/gdb/bin/test-elf-gdb$'
+  has       "openocd is available"                      '^OPENOCD_FILE \?= .*/core/openocd/bin/openocd$'
+  has       "openocd script of the chip is selected"    '^OPENOCD_CFG \?= board/test-builtin\.cfg$'
 
   parse tboard 4M hb
   exit_ok   "explicit flash and lwip selection"
@@ -295,6 +300,34 @@ build_case() {
   run "${mk[@]}" list_lib
   exit_ok   "list_lib"
   has       "list_lib shows the sketch"          'WiFiScan\.ino'
+
+  run env VSCODE_NO_START=1 "${mk[@]}" VS_CODE_DIR="$dir/vs" vscode
+  exit_ok   "vscode"
+  has_not   "vscode parameters cause no rebuild"  'doing a full rebuild'
+  is_file   "vscode build task is created"        "$dir/vs/.vscode/tasks.json"
+  run cat "$dir/vs/.vscode/tasks.json"
+  has       "vscode task has the make parameters" 'USE_CCACHE=0 '
+  has_not   "vscode task has no editor parameters" 'VS_CODE_DIR'
+  case $name in
+    esp32*)
+      is_file "vscode debug configuration is created" "$dir/vs/.vscode/launch.json"
+      has     "vscode task for debugging is created"  'WiFiScan debug'
+      has     "vscode debug task builds and flashes"  ' debug_server"'
+      run cat "$dir/vs/.vscode/settings.json"
+      has     "vscode hides the slow task dialog"     'hideSlowPreLaunchWarning": true'
+      run "${mk[@]}" UPLOAD_PORT=none -n openocd
+      has     "openocd command uses the chip script"  'bin/openocd.* -f board/esp32' ;;
+    *)
+      run "${mk[@]}" UPLOAD_PORT=none openocd
+      exit_fail "openocd is rejected for esp8266" ;;
+  esac
+
+  run "${mk[@]}" UPLOAD_PORT=none -n build_flash
+  has       "build_flash flashes a new build"     'write[-_]flash'
+  touch "$bdir/last_flash"
+  run "${mk[@]}" UPLOAD_PORT=none -n build_flash
+  has_not   "build_flash skips a flashed build"   'write[-_]flash'
+  rm -f "$bdir/last_flash"
 
   run "${mk[@]}" list_boards
   exit_ok   "list_boards"
