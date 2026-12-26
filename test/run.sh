@@ -307,6 +307,12 @@ build_case() {
     is_file   "the core file is compiled"          "$dir/collide_$board/core_obj/WMath.cpp.o"
   fi
 
+  # The build state only depends on the variables which affect the build
+  run make -f "$MAKEFILE" -n "$@" BUILD_ROOT="$dir" USE_CCACHE=0 DEMO=1
+  has_not   "the order of the parameters is not a state change" 'Build state has changed'
+  run "${mk[@]}" -n UPLOAD_PORT=/dev/none FLASH_FILE=x.bin DUMP_SIZE=4096
+  has_not   "port and dump parameters are not a state change" 'Build state has changed'
+
   # Must be last, removes the build directory
   run "${mk[@]}" -n BUILD_EXTRA_FLAGS=-DTEST_STATE
   has       "changed parameter gives a full rebuild" 'Build state has changed'

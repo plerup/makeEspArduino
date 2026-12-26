@@ -14,7 +14,6 @@
 
 CONFIG_ROOT ?= $(HOME)/Library
 ARDUINO_ROOT ?= $(LOCALBASE)/share/arduino
-CMD_LINE = $(shell ps $$PPID -o command | tail -1)
 OS_NAME = openbsd
 BUILD_THREADS ?= $(shell sysctl -n hw.ncpuonline)
 ARDUINO_LIBS = $(LOCALBASE)/share/arduino/libraries

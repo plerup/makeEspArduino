@@ -44,8 +44,8 @@ ifndef VERBOSE
 endif
 
 # Utility functions
-uc = $(shell printf '%s' '$(1)' | tr '[:lower:]' '[:upper:]')
-lc = $(shell printf '%s' '$(1)' | tr '[:upper:]' '[:lower:]')
+uc = $(subst z,Z,$(subst y,Y,$(subst x,X,$(subst w,W,$(subst v,V,$(subst u,U,$(subst t,T,$(subst s,S,$(subst r,R,$(subst q,Q,$(subst p,P,$(subst o,O,$(subst n,N,$(subst m,M,$(subst l,L,$(subst k,K,$(subst j,J,$(subst i,I,$(subst h,H,$(subst g,G,$(subst f,F,$(subst e,E,$(subst d,D,$(subst c,C,$(subst b,B,$(subst a,A,$(1)))))))))))))))))))))))))))
+lc = $(subst Z,z,$(subst Y,y,$(subst X,x,$(subst W,w,$(subst V,v,$(subst U,u,$(subst T,t,$(subst S,s,$(subst R,r,$(subst Q,q,$(subst P,p,$(subst O,o,$(subst N,n,$(subst M,m,$(subst L,l,$(subst K,k,$(subst J,j,$(subst I,i,$(subst H,h,$(subst G,g,$(subst F,f,$(subst E,e,$(subst D,d,$(subst C,c,$(subst B,b,$(subst A,a,$(1)))))))))))))))))))))))))))
 git_description = $(shell git -C $(1) describe --tags --always --dirty 2>/dev/null || echo Unknown)
 time_string = $(shell date +$(1))
 
@@ -287,12 +287,13 @@ endif
 LWIP_VARIANT ?= $(shell $(BOARD_OP) $(BOARD) first_lwip)
 
 # Handle possible state changes, e.g. Make command-line parameters or changed Git versions
-CMD_LINE ?= $(shell tr "\0" " " </proc/$$PPID/cmdline)
+# The variables given on the command line, as recorded by make itself
+CMD_LINE ?= $(MAKEOVERRIDES)
 CMD_LINE := $(CMD_LINE)
 IGNORE_STATE ?= $(if $(BUILDING),,1)
 ifeq ($(IGNORE_STATE),)
   STATE_LOG := $(BUILD_DIR)/state.txt
-  STATE_INF := $(strip $(foreach par,$(CMD_LINE),$(if $(findstring =,$(par)),$(par),))) \
+  STATE_INF := $(sort $(foreach par,$(CMD_LINE),$(if $(findstring =,$(par)),$(par),))) \
                $(SRC_GIT_VERSION) $(ESP_ARDUINO_VERSION)
   # Ignore changes of port, speed and dump parameters, they don't affect the build
   STATE_INF := $(filter-out UPLOAD_% PROBE_PORT=% FLASH_FILE=% DUMP_% FS_DUMP_%,$(STATE_INF))
@@ -307,7 +308,7 @@ endif
 # Extract the actual build commands from the Arduino description files
 ARDUINO_MK = $(BUILD_DIR)/arduino.mk
 OS_NAME ?= linux
-ARDUINO_DESC := $(shell find -L $(ESP_ROOT) -maxdepth 1 -name "*.txt" | sort)
+ARDUINO_DESC := $(sort $(wildcard $(ESP_ROOT)/*.txt))
 
 # Boards Manager installations must provide the complete resolved board/property
 # set from arduino-cli, but keep property references unexpanded so makeEspArduino
@@ -354,7 +355,7 @@ $(BUILD_INFO_H): | $(BUILD_DIR)
 	@echo "typedef struct { const char *date, *time, *src_version, *env_version; } _tBuildInfo; extern _tBuildInfo _BuildInfo;" >$@
 
 # Use ccache if it is available and not explicitly disabled (USE_CCACHE=0)
-USE_CCACHE ?= $(if $(shell which ccache 2>/dev/null),1,0)
+USE_CCACHE ?= $(if $(shell command -v ccache 2>/dev/null),1,0)
 ifeq ($(USE_CCACHE),1)
   C_COM_PREFIX = ccache
   CPP_COM_PREFIX = $(C_COM_PREFIX)

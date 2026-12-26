@@ -11,6 +11,8 @@ history is available in the git log.
   Makefiles which call one of them by name, e.g. `vscode.pl` located via the
   `tools_dir` target, must be changed to use `vscode.py`
 
+- The first build after the upgrade is a full rebuild
+
 ### Added
 
 - Install script, `install`, which clones the ESP8266 and/or ESP32 Arduino
@@ -24,6 +26,9 @@ history is available in the git log.
 ### Changed
 
 - Perl is no longer required. All helper scripts are written in Python
+- The command line variables used for detecting a changed build state are
+  taken from make itself instead of the process table, the same way on all
+  systems. Their order no longer matters
 - The numbering of copied source files with duplicate names, and the order
   of the library files given in `LIBS`, are now always the same
 

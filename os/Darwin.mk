@@ -14,6 +14,5 @@
 
 CONFIG_ROOT ?= $(HOME)/Library
 ARDUINO_ROOT ?= $(HOME)/Library/Arduino15
-CMD_LINE = $(shell ps $$PPID -o command | tail -1)
 OS_NAME = macosx
 BUILD_THREADS ?= $(shell sysctl -n hw.ncpu)
