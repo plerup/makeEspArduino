@@ -42,9 +42,10 @@ history is available in the git log.
 
 - `dump_flash` and `dump_fs` failed for some ESP32 boards connected via the
   built in USB of the chip, with "Packet content transfer stopped". This is
-  a bug in esptool 5.3.1. The read is now repeated without the stub flasher
-  of esptool when it fails. See the README for the chips where this does
-  not help
+  a bug in esptool 5.3.1. The read is now repeated with the latest esptool
+  when it fails. The install script puts that one in its Python
+  environment. Without it the read is repeated without the stub flasher of
+  esptool, see the README for the chips where this does not help
 - The file system targets for ESP32 failed with make 3.81, which is the
   version included in macOS
 - A missing `build_opt.h` in the sketch directory no longer depends on

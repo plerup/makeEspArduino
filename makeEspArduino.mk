@@ -307,7 +307,7 @@ ifeq ($(IGNORE_STATE),)
   STATE_INF := $(sort $(foreach par,$(CMD_LINE),$(if $(findstring =,$(par)),$(par),))) \
                $(SRC_GIT_VERSION) $(ESP_ARDUINO_VERSION)
   # Ignore changes of port, speed and dump parameters, they don't affect the build
-  STATE_INF := $(filter-out UPLOAD_% PROBE_PORT=% FLASH_FILE=% DUMP_% FS_DUMP_%,$(STATE_INF))
+  STATE_INF := $(filter-out UPLOAD_% PROBE_PORT=% FLASH_FILE=% DUMP_% FS_DUMP_% ESPTOOL_ALT=%,$(STATE_INF))
   PREV_STATE_INF := $(if $(wildcard $(STATE_LOG)),$(shell cat $(STATE_LOG)),$(STATE_INF))
   ifneq ($(PREV_STATE_INF),$(STATE_INF))
     $(info * Build state has changed, doing a full rebuild *)
@@ -556,11 +556,18 @@ else
 endif
 
 # Read flash memory: address, size, file
-# The stub flasher of esptool can fail when reading via the built in USB of the
-# ESP32 chips. The read is then repeated without the stub, which is much slower.
+# The stub flasher of esptool 5.3.1 can fail when reading via the built in USB of the
+# ESP32 chips. The read is then repeated with a later esptool when one is installed
+# in the Python environment and otherwise without the stub, which is much slower.
+ESPTOOL_ALT ?= $(PYTHON) -m esptool
 read_flash = $(ESPTOOL_COM) $(ESPTOOL_READ_FLASH) $(1) $(2) $(3)$(if $(IS_ESP32), || \
-  { echo "== Read failed. Trying again without the stub flasher which is slower"; \
-    $(ESPTOOL_COM) --no-stub $(ESPTOOL_READ_FLASH) $(1) $(2) $(3); })
+  { if $(ESPTOOL_ALT) version >/dev/null 2>&1; then \
+      echo "== Read failed. Trying again with $(ESPTOOL_ALT)"; \
+      $(ESPTOOL_ALT) --baud=$(UPLOAD_SPEED) --port $(UPLOAD_PORT) --chip $(MCU) $(ESPTOOL_READ_FLASH) $(1) $(2) $(3); \
+    else \
+      echo "== Read failed. Trying again without the stub flasher which is slower"; \
+      $(ESPTOOL_COM) --no-stub $(ESPTOOL_READ_FLASH) $(1) $(2) $(3); \
+    fi; })
 
 # Format dump address/size for display. Numeric values are shown in hexadecimal;
 # ALL remains unchanged.

@@ -102,9 +102,7 @@ gives an installation without questions:
 ./install --use_defaults --chips=esp32 --esp32=3.3.11
 ```
 
-See the head of the file `install` for all the options. Running the script
-again updates an existing installation; a core which already has the
-requested version is not downloaded again.
+See the head of the file `install` for all the options.
 
 Then build and flash the demo with:
 
@@ -124,6 +122,27 @@ espmake32 list_boards
 On Linux and macOS the commands are placed in `~/.local/bin`. On Windows
 they are placed in the directory `bin` of the installation, which is added
 to the path of the user. See [Windows](#windows) for more information.
+
+### Updating
+
+makeEspArduino itself is updated with `git pull` in its directory. The
+commands use the makefile and the tools of that directory, so this is
+enough for a new version of makeEspArduino to be used.
+
+Run the install script again after the pull, with the same answers as
+before, when:
+
+-   the [release notes](CHANGELOG.md) say that the script installs something
+    new
+-   a newer version of a core is wanted. With `latest` as the version, a
+    core is replaced when there is a later release of it
+
+A core which already has the requested version is not downloaded again, so
+this takes only a few seconds when nothing has changed. A core in the
+installation directory is replaced as a whole, which means that changes
+made in it are lost.
+
+The first build after an update can be a full rebuild.
 
 ## Using other ESP Arduino installations
 
@@ -510,7 +529,7 @@ in the sections further down.
 ### Command overrides
 
 These variables hold complete commands or paths and are normally not
-changed: `ESPTOOL`, `ESPTOOL_BASE`, `ESPTOOL_COM`, `MONITOR_COM`,
+changed: `ESPTOOL`, `ESPTOOL_ALT`, `ESPTOOL_BASE`, `ESPTOOL_COM`, `MONITOR_COM`,
 `OTA_TOOL`, `HTTP_TOOL`, `MAIN_EXE`, `OS_NAME` and `CMD_LINE`.
 
 ## Shortcut commands
@@ -844,13 +863,14 @@ Examples:
 Reading the flash of an ESP32 board connected via the built in USB of the
 chip can fail with "Packet content transfer stopped". This is a bug in
 esptool 5.3.1, which is the version included in ESP32 Arduino 3.3 and 4.0.
-The read is then automatically repeated without the stub flasher of
-esptool, which is several times slower. This does not help for all chips,
-the ESP32-C5 is one example. A later version of esptool can then be used
-instead, 5.7.0 is known to work:
+The read is then automatically repeated with a later esptool, which the
+install script puts in its Python environment (`ESPTOOL_ALT`). Version
+5.7.0 is known to work.
 
-    pip install esptool
-    espmake32 dump_flash ESPTOOL="python3 -m esptool"
+Without such an esptool the read is repeated without the stub flasher of
+esptool, which is several times slower and does not help for all chips,
+the ESP32-C5 is one example. Install a later esptool in that case, with
+`python3 -m pip install esptool`.
 
 The direct flash maintenance operations use the esptool command syntax
 appropriate for the selected ESP8266 or ESP32 core.

@@ -33,6 +33,9 @@ import urllib.request
 import zipfile
 
 WINDOWS = sys.platform == "win32"
+# The Python of macOS sets this variable, and another Python started from here would
+# then take itself for the one of the system and install modules in the wrong place
+os.environ.pop("__PYVENV_LAUNCHER__", None)
 
 ENV_NAME = "makeEspArduino"
 MK_NAME = ENV_NAME + ".mk"
@@ -414,6 +417,11 @@ if base_python != sys.executable and os.path.exists(py_exe) and \
     remove_dir(py_env_dir)
 run(base_python, "-m", "venv", py_env_dir)
 run(py_exe, "-m", "pip", "-qq", "install", *PY_MODULES)
+# The latest esptool is used when a flash read with the one of the ESP32 core fails.
+# Not required, and its binary modules must not be built from source here.
+if subprocess.call([py_exe, "-m", "pip", "-qq", "install", "--only-binary", "cryptography,cffi", "esptool"],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
+    info("Note: The latest esptool could not be installed")
 
 info(f"Downloading from GitHub into {install_root} ...")
 for chip in chips:
