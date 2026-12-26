@@ -3,7 +3,7 @@
 The most important changes of each release of makeEspArduino. The complete
 history is available in the git log.
 
-## Unreleased
+## 9.0.0 - 2026-12-26
 
 ### Upgrading
 
